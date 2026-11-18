@@ -220,6 +220,66 @@ describe('Department Management, Scoped Workflows & Head Overview', () => {
         }),
       )
     })
+
+    it('rejects deletion of a department with active members or tickets with 409', async () => {
+      const adminToken = 'admin-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'admin-1', role: UserRole.admin, isActive: true },
+      })
+
+      prismaMock.department.findUnique.mockResolvedValue({
+        id: 'dept-busy',
+        name: 'Busy Tech Support',
+        _count: { members: 2, tickets: 5 },
+      })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-busy`, {
+        method: 'DELETE',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+        },
+      })
+
+      expect(res.status).toBe(409)
+      const body = await res.json()
+      expect(body.success).toBe(false)
+      expect(body.message).toContain('Cannot delete department')
+      expect(body.message).toContain('2 assigned agents and 5 tickets')
+      expect(prismaMock.department.delete).not.toHaveBeenCalled()
+    })
+
+    it('allows Admin to delete an eligible empty department', async () => {
+      const adminToken = 'admin-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'admin-1', role: UserRole.admin, isActive: true },
+      })
+
+      prismaMock.department.findUnique.mockResolvedValue({
+        id: 'dept-empty',
+        name: 'Empty Support',
+        headId: null,
+        _count: { members: 0, tickets: 0 },
+      })
+      prismaMock.user.updateMany.mockResolvedValue({ count: 0 })
+      prismaMock.ticket.updateMany.mockResolvedValue({ count: 0 })
+      prismaMock.department.delete.mockResolvedValue({ id: 'dept-empty', name: 'Empty Support' })
+      prismaMock.auditLog.create.mockResolvedValue({ id: 'audit-del' })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-empty`, {
+        method: 'DELETE',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+        },
+      })
+
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expect(body.success).toBe(true)
+      expect(body.message).toContain('Department deleted successfully')
+      expect(prismaMock.department.delete).toHaveBeenCalledWith({ where: { id: 'dept-empty' } })
+    })
   })
 
   // -------------------------------------------------------------------------
@@ -298,6 +358,272 @@ describe('Department Management, Scoped Workflows & Head Overview', () => {
           data: expect.objectContaining({ action: 'department.member_removed' }),
         }),
       )
+    })
+
+    it('rejects adding an unauthorized role (e.g. customer) with 422', async () => {
+      const adminToken = 'admin-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'admin-1', role: UserRole.admin, isActive: true },
+      })
+
+      prismaMock.department.findUnique.mockResolvedValue({ id: 'dept-1', name: 'Billing' })
+      prismaMock.user.findFirst.mockResolvedValue({
+        id: 'cust-1',
+        name: 'John Customer',
+        role: UserRole.customer,
+        isActive: true,
+        departmentId: null,
+      })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-1/members`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+        },
+        body: JSON.stringify({ userId: 'cust-1' }),
+      })
+
+      expect(res.status).toBe(422)
+      const body = await res.json()
+      expect(body.success).toBe(false)
+      expect(body.message).toContain('Only agents can be assigned')
+    })
+
+    it('rejects duplicate member assignment with 409', async () => {
+      const adminToken = 'admin-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'admin-1', role: UserRole.admin, isActive: true },
+      })
+
+      prismaMock.department.findUnique.mockResolvedValue({ id: 'dept-1', name: 'Billing' })
+      prismaMock.user.findFirst.mockResolvedValue({
+        id: 'agent-1',
+        name: 'Bob Agent',
+        role: UserRole.agent,
+        isActive: true,
+        departmentId: 'dept-1', // already in dept-1
+      })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-1/members`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+        },
+        body: JSON.stringify({ userId: 'agent-1' }),
+      })
+
+      expect(res.status).toBe(409)
+      const body = await res.json()
+      expect(body.success).toBe(false)
+      expect(body.message).toContain('already assigned')
+    })
+
+    it('allows Department Head to add an unassigned agent to their own department', async () => {
+      const dhToken = 'dh-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'dh-user-1', role: UserRole.department_head, isActive: true },
+      })
+      prismaMock.user.findUnique.mockResolvedValue({
+        id: 'dh-user-1',
+        departmentId: 'dept-tech',
+        headedDepartment: { id: 'dept-tech' },
+      })
+
+      prismaMock.department.findUnique.mockResolvedValue({ id: 'dept-tech', name: 'Technical Support' })
+      prismaMock.user.findFirst.mockResolvedValue({
+        id: 'agent-2',
+        name: 'Alice Agent',
+        role: UserRole.agent,
+        isActive: true,
+        departmentId: null, // unassigned
+      })
+      prismaMock.user.update.mockResolvedValue({ id: 'agent-2', departmentId: 'dept-tech' })
+      prismaMock.auditLog.create.mockResolvedValue({ id: 'audit-6' })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-tech/members`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: `${SESSION_COOKIE_NAME}=${dhToken}`,
+        },
+        body: JSON.stringify({ userId: 'agent-2' }),
+      })
+
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expect(body.success).toBe(true)
+      expect(prismaMock.user.update).toHaveBeenCalledWith({
+        where: { id: 'agent-2' },
+        data: { departmentId: 'dept-tech' },
+      })
+    })
+
+    it('rejects Department Head from adding an agent already assigned to another department with 403', async () => {
+      const dhToken = 'dh-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'dh-user-1', role: UserRole.department_head, isActive: true },
+      })
+      prismaMock.user.findUnique.mockResolvedValue({
+        id: 'dh-user-1',
+        departmentId: 'dept-tech',
+        headedDepartment: { id: 'dept-tech' },
+      })
+
+      prismaMock.department.findUnique.mockResolvedValue({ id: 'dept-tech', name: 'Technical Support' })
+      prismaMock.user.findFirst.mockResolvedValue({
+        id: 'agent-other',
+        name: 'Other Agent',
+        role: UserRole.agent,
+        isActive: true,
+        departmentId: 'dept-billing', // already assigned to another department
+      })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-tech/members`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: `${SESSION_COOKIE_NAME}=${dhToken}`,
+        },
+        body: JSON.stringify({ userId: 'agent-other' }),
+      })
+
+      expect(res.status).toBe(403)
+      const body = await res.json()
+      expect(body.success).toBe(false)
+      expect(body.message).toContain('Department heads can only add unassigned agents')
+    })
+
+    it('rejects Department Head from adding an agent to another department with 403', async () => {
+      const dhToken = 'dh-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'dh-user-1', role: UserRole.department_head, isActive: true },
+      })
+      prismaMock.user.findUnique.mockResolvedValue({
+        id: 'dh-user-1',
+        departmentId: 'dept-tech',
+        headedDepartment: { id: 'dept-tech' },
+      })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-billing/members`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: `${SESSION_COOKIE_NAME}=${dhToken}`,
+        },
+        body: JSON.stringify({ userId: 'agent-2' }),
+      })
+
+      expect(res.status).toBe(403)
+      const body = await res.json()
+      expect(body.success).toBe(false)
+      expect(body.message).toContain('permission')
+    })
+
+    it('allows Department Head to remove an agent from their own department', async () => {
+      const dhToken = 'dh-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'dh-user-1', role: UserRole.department_head, isActive: true },
+      })
+      prismaMock.user.findUnique.mockResolvedValue({
+        id: 'dh-user-1',
+        departmentId: 'dept-tech',
+        headedDepartment: { id: 'dept-tech' },
+      })
+
+      prismaMock.department.findUnique.mockResolvedValue({
+        id: 'dept-tech',
+        name: 'Technical Support',
+        headId: 'dh-user-1',
+      })
+      prismaMock.user.findFirst.mockResolvedValue({
+        id: 'agent-2',
+        name: 'Alice Agent',
+      })
+      prismaMock.user.update.mockResolvedValue({ id: 'agent-2', departmentId: null })
+      prismaMock.auditLog.create.mockResolvedValue({ id: 'audit-7' })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-tech/members/agent-2`, {
+        method: 'DELETE',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${dhToken}`,
+        },
+      })
+
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expect(body.success).toBe(true)
+      expect(prismaMock.user.update).toHaveBeenCalledWith({
+        where: { id: 'agent-2' },
+        data: { departmentId: null },
+      })
+    })
+
+    it('rejects Department Head from removing an agent from another department with 403', async () => {
+      const dhToken = 'dh-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'dh-user-1', role: UserRole.department_head, isActive: true },
+      })
+      prismaMock.user.findUnique.mockResolvedValue({
+        id: 'dh-user-1',
+        departmentId: 'dept-tech',
+        headedDepartment: { id: 'dept-tech' },
+      })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-billing/members/agent-2`, {
+        method: 'DELETE',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${dhToken}`,
+        },
+      })
+
+      expect(res.status).toBe(403)
+      const body = await res.json()
+      expect(body.success).toBe(false)
+      expect(body.message).toContain('permission')
+    })
+
+    it('rejects Department Head from removing the designated Department Head with 403', async () => {
+      const dhToken = 'dh-session'
+      prismaMock.session.findFirst.mockResolvedValue({
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'dh-user-1', role: UserRole.department_head, isActive: true },
+      })
+      prismaMock.user.findUnique.mockResolvedValue({
+        id: 'dh-user-1',
+        departmentId: 'dept-tech',
+        headedDepartment: { id: 'dept-tech' },
+      })
+
+      prismaMock.department.findUnique.mockResolvedValue({
+        id: 'dept-tech',
+        name: 'Technical Support',
+        headId: 'dh-user-1',
+      })
+      prismaMock.user.findFirst.mockResolvedValue({
+        id: 'dh-user-1',
+        name: 'Tech Head',
+      })
+
+      const res = await fetch(`${baseUrl}/api/departments/dept-tech/members/dh-user-1`, {
+        method: 'DELETE',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${dhToken}`,
+        },
+      })
+
+      expect(res.status).toBe(403)
+      const body = await res.json()
+      expect(body.success).toBe(false)
+      expect(body.message).toContain('Department Heads cannot remove the designated Department Head')
     })
   })
 

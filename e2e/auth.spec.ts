@@ -17,7 +17,7 @@ test.describe('Authentication and Route Protection Workflows', () => {
     // Fill registration form
     await page.getByLabel('Full name').fill(testCustomer.name);
     await page.getByLabel('Email address').fill(testCustomer.email);
-    await page.getByLabel('Password').fill(testCustomer.password);
+    await page.getByLabel('Password', { exact: true }).fill(testCustomer.password);
 
     await page.getByRole('button', { name: 'Create Account' }).click();
 
@@ -31,7 +31,7 @@ test.describe('Authentication and Route Protection Workflows', () => {
     // Log in
     await page.goto('/login');
     await page.getByLabel('Email address').fill(testCustomer.email);
-    await page.getByLabel('Password').fill(testCustomer.password);
+    await page.getByLabel('Password', { exact: true }).fill(testCustomer.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
 
     await expect(page).toHaveURL(/.*\/customer\/dashboard/);
@@ -49,7 +49,7 @@ test.describe('Authentication and Route Protection Workflows', () => {
     // Log in
     await page.goto('/login');
     await page.getByLabel('Email address').fill(testCustomer.email);
-    await page.getByLabel('Password').fill(testCustomer.password);
+    await page.getByLabel('Password', { exact: true }).fill(testCustomer.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
     await expect(page).toHaveURL(/.*\/customer\/dashboard/);
 
@@ -73,14 +73,14 @@ test.describe('Authentication and Route Protection Workflows', () => {
     // Log in as customer
     await page.goto('/login');
     await page.getByLabel('Email address').fill(testCustomer.email);
-    await page.getByLabel('Password').fill(testCustomer.password);
+    await page.getByLabel('Password', { exact: true }).fill(testCustomer.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
     await expect(page).toHaveURL(/.*\/customer\/dashboard/);
 
     // Attempt to access admin routes directly
     await page.goto('/admin/dashboard');
     await expect(page).toHaveURL(/.*\/access-denied/);
-    await expect(page.getByRole('heading', { name: 'Access Denied' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '403' })).toBeVisible();
 
     // Attempt to access agent routes directly
     await page.goto('/agent/queue');

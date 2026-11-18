@@ -77,6 +77,13 @@ export function AdminKnowledgeBasePage() {
   const [catDescription, setCatDescription] = useState('');
   const [isSubmittingCategory, setIsSubmittingCategory] = useState(false);
 
+  // Quick Category creation inside Article modal
+  const [isQuickAddingCategory, setIsQuickAddingCategory] = useState(false);
+  const [quickCategoryName, setQuickCategoryName] = useState('');
+  const [quickCategoryDesc, setQuickCategoryDesc] = useState('');
+  const [isSubmittingQuickCategory, setIsSubmittingQuickCategory] = useState(false);
+  const [quickCategoryError, setQuickCategoryError] = useState<string | null>(null);
+
   const isHeadReadOnly = user?.role === 'head';
   const isAdmin = user?.role === 'admin';
 
@@ -132,6 +139,13 @@ export function AdminKnowledgeBasePage() {
     };
   }, [search, statusFilter, categoryFilter, departmentFilter, page, refreshTrigger, t]);
 
+  // Default formCategoryId when categories load
+  useEffect(() => {
+    if (!formCategoryId && categories.length > 0) {
+      setFormCategoryId(categories[0].id);
+    }
+  }, [categories, formCategoryId]);
+
   const openCreateModal = () => {
     setEditingArticle(null);
     setFormTitle('');
@@ -141,6 +155,10 @@ export function AdminKnowledgeBasePage() {
     setFormDepartmentId(user?.departmentId || '');
     setFormStatus('draft');
     setError(null);
+    setIsQuickAddingCategory(false);
+    setQuickCategoryName('');
+    setQuickCategoryDesc('');
+    setQuickCategoryError(null);
     setIsArticleModalOpen(true);
   };
 
@@ -236,6 +254,7 @@ export function AdminKnowledgeBasePage() {
         description: catDescription.trim() || null,
       });
       setCategories((prev) => [...prev, created]);
+      setFormCategoryId(created.id);
       setCatName('');
       setCatDescription('');
       setIsCategoryModalOpen(false);
@@ -245,6 +264,31 @@ export function AdminKnowledgeBasePage() {
       setError(err instanceof Error ? err.message : 'Failed to create category');
     } finally {
       setIsSubmittingCategory(false);
+    }
+  };
+
+  const handleCreateQuickCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickCategoryName.trim()) return;
+
+    setIsSubmittingQuickCategory(true);
+    setQuickCategoryError(null);
+    try {
+      const created = await knowledgeBaseApi.createCategory({
+        name: quickCategoryName.trim(),
+        description: quickCategoryDesc.trim() || null,
+      });
+      setCategories((prev) => [...prev, created]);
+      setFormCategoryId(created.id);
+      setQuickCategoryName('');
+      setQuickCategoryDesc('');
+      setIsQuickAddingCategory(false);
+      setSuccessMessage(t('kb.categoryCreatedSuccess', 'Category created successfully.'));
+      setTimeout(() => setSuccessMessage(null), 3500);
+    } catch (err: unknown) {
+      setQuickCategoryError(err instanceof Error ? err.message : 'Failed to create category');
+    } finally {
+      setIsSubmittingQuickCategory(false);
     }
   };
 
@@ -532,13 +576,104 @@ export function AdminKnowledgeBasePage() {
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Select
-              label={t('kb.category', 'Category')}
-              value={formCategoryId}
-              onChange={(e) => setFormCategoryId(e.target.value)}
-              options={categories.map((c) => ({ value: c.id, label: c.name }))}
-              required
-            />
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-700">
+                  {t('kb.category', 'Category')} <span className="text-rose-500">*</span>
+                </label>
+                {isAdmin && !isQuickAddingCategory && (
+                  <button
+                    type="button"
+                    onClick={() => setIsQuickAddingCategory(true)}
+                    className="text-xs text-blue-600 hover:text-blue-700 font-medium inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {t('kb.newCategory', 'New Category')}
+                  </button>
+                )}
+              </div>
+
+              {!isQuickAddingCategory ? (
+                <>
+                  <Select
+                    value={formCategoryId}
+                    onChange={(e) => setFormCategoryId(e.target.value)}
+                    options={[
+                      {
+                        value: '',
+                        label:
+                          categories.length === 0
+                            ? t('kb.noCategoriesAvailable', 'No categories available')
+                            : t('kb.selectCategory', 'Select a category...'),
+                      },
+                      ...categories.map((c) => ({ value: c.id, label: c.name })),
+                    ]}
+                    required
+                  />
+                  {categories.length === 0 && (
+                    <div className="mt-1.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                      {isAdmin ? (
+                        <div className="flex items-center justify-between">
+                          <span>{t('kb.noCategoriesWarning', 'No categories exist yet.')}</span>
+                          <button
+                            type="button"
+                            onClick={() => setIsQuickAddingCategory(true)}
+                            className="font-semibold underline ml-1 text-amber-900 hover:text-amber-950"
+                          >
+                            {t('kb.createOneNow', 'Create one now')}
+                          </button>
+                        </div>
+                      ) : (
+                        <span>{t('kb.noCategoriesContactAdmin', 'No categories exist. Please ask an Administrator to create a category.')}</span>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+                  <p className="text-xs font-semibold text-slate-700">{t('kb.createCategory', 'Create Article Category')}</p>
+                  {quickCategoryError && <p className="text-xs text-rose-600">{quickCategoryError}</p>}
+                  <input
+                    type="text"
+                    placeholder={t('kb.categoryPlaceholder', 'e.g., Security & Passwords')}
+                    value={quickCategoryName}
+                    onChange={(e) => setQuickCategoryName(e.target.value)}
+                    className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-md bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    autoFocus
+                  />
+                  <input
+                    type="text"
+                    placeholder={t('kb.categoryDescPlaceholder', 'Briefly describe this category...')}
+                    value={quickCategoryDesc}
+                    onChange={(e) => setQuickCategoryDesc(e.target.value)}
+                    className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-md bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                  <div className="flex justify-end gap-2 pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setIsQuickAddingCategory(false);
+                        setQuickCategoryError(null);
+                      }}
+                    >
+                      {t('common.cancel', 'Cancel')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      isLoading={isSubmittingQuickCategory}
+                      onClick={handleCreateQuickCategory}
+                      disabled={!quickCategoryName.trim()}
+                    >
+                      {t('kb.createCategoryBtn', 'Create Category')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <Select
               label={t('kb.status', 'Status')}

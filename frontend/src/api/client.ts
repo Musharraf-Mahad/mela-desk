@@ -24,15 +24,16 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<{ message?: string; error?: string; errors?: Array<{ field: string; message: string }> }>) => {
     const data = error.response?.data;
-    const customError: ApiError = {
-      message:
-        data?.message ||
-        data?.error ||
-        error.message ||
-        'An unexpected error occurred. Please try again.',
+    const message =
+      data?.message ||
+      data?.error ||
+      error.message ||
+      'An unexpected error occurred. Please try again.';
+    const customError = Object.assign(new Error(message), {
+      message,
       statusCode: error.response?.status,
       errors: data?.errors,
-    };
+    }) as Error & ApiError;
     return Promise.reject(customError);
   }
 );

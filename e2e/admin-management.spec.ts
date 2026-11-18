@@ -18,7 +18,7 @@ test.describe('Administrator Oversight and Agent Management', () => {
     // 1. Admin login
     await page.goto('/login');
     await page.getByLabel('Email address').fill(adminCredentials.email);
-    await page.getByLabel('Password').fill(adminCredentials.password);
+    await page.getByLabel('Password', { exact: true }).fill(adminCredentials.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
 
     // Verify redirected to /admin/dashboard
@@ -63,7 +63,7 @@ test.describe('Administrator Oversight and Agent Management', () => {
 
     // Sign in as new agent with reset password
     await page.getByLabel('Email address').fill(newAgent.email);
-    await page.getByLabel('Password').fill(newAgent.resetPassword);
+    await page.getByLabel('Password', { exact: true }).fill(newAgent.resetPassword);
     await page.getByRole('button', { name: 'Sign In' }).click();
 
     // Successful login -> agent dashboard

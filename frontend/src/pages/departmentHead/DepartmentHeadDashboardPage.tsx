@@ -14,11 +14,12 @@ import {
   TableHead,
   TableCell,
 } from '../../components/common/Table';
-import { StatusBadge, PriorityBadge, RoleBadge } from '../../components/common/Badge';
+import { StatusBadge, PriorityBadge, RoleBadge, Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { Alert } from '../../components/common/Alert';
 import { departmentApi, type DepartmentWorkloadSummary } from '../../api/departments.api';
 import { ticketApi } from '../../api/tickets.api';
+import { userApi, type AgentItem } from '../../api/users.api';
 import type { Department, User } from '../../types/auth';
 import type { Ticket, TicketStatus } from '../../types/ticket';
 import {
@@ -31,6 +32,9 @@ import {
   UserCheck,
   Search,
   ExternalLink,
+  UserPlus,
+  UserMinus,
+  ShieldCheck,
 } from 'lucide-react';
 
 export function DepartmentHeadDashboardPage() {
@@ -55,6 +59,19 @@ export function DepartmentHeadDashboardPage() {
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>('');
   const [isAssigning, setIsAssigning] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
+
+  // Add Agent Modal State (Department Head)
+  const [isAddAgentModalOpen, setIsAddAgentModalOpen] = useState(false);
+  const [unassignedAgents, setUnassignedAgents] = useState<AgentItem[]>([]);
+  const [isLoadingUnassigned, setIsLoadingUnassigned] = useState(false);
+  const [selectedAgentToAddId, setSelectedAgentToAddId] = useState('');
+  const [isAddingAgent, setIsAddingAgent] = useState(false);
+  const [addAgentError, setAddAgentError] = useState<string | null>(null);
+
+  // Remove Member Modal State
+  const [memberToRemove, setMemberToRemove] = useState<User | null>(null);
+  const [isRemovingMember, setIsRemovingMember] = useState(false);
+  const [removeMemberError, setRemoveMemberError] = useState<string | null>(null);
 
   // Debounce search
   useEffect(() => {
@@ -144,6 +161,67 @@ export function DepartmentHeadDashboardPage() {
     }
   };
 
+  // Open Add Agent Modal
+  const handleOpenAddAgentModal = async () => {
+    setIsAddAgentModalOpen(true);
+    setIsLoadingUnassigned(true);
+    setAddAgentError(null);
+    setSelectedAgentToAddId('');
+    try {
+      const data = await userApi.getAgents({ departmentId: 'none', pageSize: 100 });
+      setUnassignedAgents(data.agents);
+    } catch (err: unknown) {
+      setAddAgentError(err instanceof Error ? err.message : t('departmentHead.loadAgentsError', 'Failed to load unassigned agents'));
+    } finally {
+      setIsLoadingUnassigned(false);
+    }
+  };
+
+  // Submit Add Agent
+  const handleAddAgent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!department || !selectedAgentToAddId) return;
+
+    setIsAddingAgent(true);
+    setAddAgentError(null);
+
+    try {
+      await departmentApi.addDepartmentMember(department.id, selectedAgentToAddId);
+      setSuccessMessage(t('departments.memberAddedSuccess', 'Agent added to department successfully.'));
+      setIsAddAgentModalOpen(false);
+      setRefreshTrigger((prev) => prev + 1);
+    } catch (err: unknown) {
+      setAddAgentError(err instanceof Error ? err.message : t('departments.addMemberError', 'Failed to add member'));
+    } finally {
+      setIsAddingAgent(false);
+    }
+  };
+
+  // Open Remove Member Modal
+  const handleOpenRemoveMemberModal = (member: User) => {
+    setMemberToRemove(member);
+    setRemoveMemberError(null);
+  };
+
+  // Submit Remove Member
+  const handleConfirmRemoveMember = async () => {
+    if (!department || !memberToRemove) return;
+
+    setIsRemovingMember(true);
+    setRemoveMemberError(null);
+
+    try {
+      await departmentApi.removeDepartmentMember(department.id, memberToRemove.id);
+      setSuccessMessage(t('departments.memberRemovedSuccess', 'Agent removed from department successfully.'));
+      setMemberToRemove(null);
+      setRefreshTrigger((prev) => prev + 1);
+    } catch (err: unknown) {
+      setRemoveMemberError(err instanceof Error ? err.message : t('departments.removeMemberError', 'Failed to remove member'));
+    } finally {
+      setIsRemovingMember(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Department Banner Header */}
@@ -163,12 +241,22 @@ export function DepartmentHeadDashboardPage() {
           </p>
         </div>
 
-        <div className="bg-white/10 backdrop-blur-xs rounded-xl p-3 border border-white/10 flex items-center gap-3 shrink-0">
-          <Users className="w-8 h-8 text-blue-200" />
-          <div>
-            <p className="text-xs text-blue-200">{t('departmentHead.assignedAgents', 'Active Agents')}</p>
-            <p className="text-xl font-bold text-white">{members.length}</p>
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="bg-white/10 backdrop-blur-xs rounded-xl p-3 border border-white/10 flex items-center gap-3">
+            <Users className="w-8 h-8 text-blue-200" />
+            <div>
+              <p className="text-xs text-blue-200">{t('departmentHead.assignedAgents', 'Active Agents')}</p>
+              <p className="text-xl font-bold text-white">{members.length}</p>
+            </div>
           </div>
+          <Button
+            variant="secondary"
+            onClick={handleOpenAddAgentModal}
+            className="bg-white text-blue-700 hover:bg-blue-50 border-0 shadow-sm font-semibold flex items-center gap-1.5 h-full py-3"
+          >
+            <UserPlus className="w-4 h-4" />
+            {t('departmentHead.addAgent', 'Add Agent')}
+          </Button>
         </div>
       </div>
 
@@ -318,10 +406,21 @@ export function DepartmentHeadDashboardPage() {
         {/* Right 1 Col: Department Agent Roster */}
         <div className="space-y-4">
           <div className="bg-white p-4 rounded-xl border border-[#E2E8F0] shadow-2xs">
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 mb-1">
-              <Users className="w-4 h-4 text-blue-600" />
-              {t('departmentHead.agentRoster', 'Department Agents')}
-            </h3>
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Users className="w-4 h-4 text-blue-600" />
+                {t('departmentHead.agentRoster', 'Department Agents')}
+              </h3>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleOpenAddAgentModal}
+                className="text-xs flex items-center gap-1.5"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                {t('departmentHead.addAgent', 'Add Agent')}
+              </Button>
+            </div>
             <p className="text-xs text-slate-500 mb-3">
               {t('departmentHead.agentRosterDesc', 'Support agents assigned to this department.')}
             </p>
@@ -335,10 +434,31 @@ export function DepartmentHeadDashboardPage() {
                 members.map((member) => (
                   <div key={member.id} className="p-3 flex items-center justify-between hover:bg-slate-50 transition-colors">
                     <div>
-                      <p className="text-xs font-semibold text-slate-800">{member.name}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-xs font-semibold text-slate-800">{member.name}</p>
+                        {department?.headId === member.id && (
+                          <Badge variant="indigo" size="sm">
+                            <ShieldCheck className="w-3 h-3 mr-0.5 inline" />
+                            {t('roles.department_head', 'Department Head')}
+                          </Badge>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-400">{member.email}</p>
                     </div>
-                    <RoleBadge role={member.role} />
+                    <div className="flex items-center gap-2">
+                      {department?.headId !== member.id && <RoleBadge role={member.role} />}
+                      {department?.headId !== member.id && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleOpenRemoveMemberModal(member)}
+                          className="text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                          title={t('departmentHead.removeAgent', 'Remove Agent')}
+                        >
+                          <UserMinus className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ))
               )}
@@ -391,6 +511,103 @@ export function DepartmentHeadDashboardPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Add Agent Modal */}
+      <Modal
+        isOpen={isAddAgentModalOpen}
+        onClose={() => !isAddingAgent && setIsAddAgentModalOpen(false)}
+        title={t('departmentHead.addAgentTitle', 'Add Agent to Department')}
+        size="md"
+      >
+        <form onSubmit={handleAddAgent} className="space-y-4">
+          {addAgentError && <Alert type="error">{addAgentError}</Alert>}
+
+          {isLoadingUnassigned ? (
+            <div className="py-6 text-center text-slate-400 text-sm">
+              <div className="inline-block w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mr-2" />
+              {t('common.loading', 'Loading unassigned agents...')}
+            </div>
+          ) : unassignedAgents.length === 0 ? (
+            <div className="py-6 text-center text-slate-500 text-sm bg-slate-50 rounded-lg border border-dashed border-slate-200">
+              <p className="font-medium">{t('departmentHead.noUnassignedAgents', 'No unassigned agents are currently available to add.')}</p>
+              <p className="text-xs text-slate-400 mt-1">
+                {t('departmentHead.unassignedHelp', 'New agent accounts must be created by an Administrator.')}
+              </p>
+            </div>
+          ) : (
+            <Select
+              label={t('departmentHead.selectUnassignedAgent', 'Select an unassigned agent to add')}
+              value={selectedAgentToAddId}
+              onChange={(e) => setSelectedAgentToAddId(e.target.value)}
+              options={[
+                { value: '', label: t('departments.selectAgent', 'Select an agent...') },
+                ...unassignedAgents.map((ag) => ({
+                  value: ag.id,
+                  label: `${ag.name} (${ag.email})`,
+                })),
+              ]}
+              required
+            />
+          )}
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setIsAddAgentModalOpen(false)}
+              disabled={isAddingAgent}
+            >
+              {t('common.cancel', 'Cancel')}
+            </Button>
+            <Button
+              type="submit"
+              disabled={!selectedAgentToAddId || isAddingAgent || unassignedAgents.length === 0}
+            >
+              {isAddingAgent ? t('common.adding', 'Adding...') : t('common.add', 'Add to Department')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Remove Member Modal */}
+      <Modal
+        isOpen={Boolean(memberToRemove)}
+        onClose={() => !isRemovingMember && setMemberToRemove(null)}
+        title={t('departmentHead.removeAgent', 'Remove Agent')}
+        size="sm"
+      >
+        <div className="space-y-4">
+          {removeMemberError && <Alert type="error">{removeMemberError}</Alert>}
+
+          <p className="text-sm text-slate-600">
+            {t(
+              'departmentHead.removeAgentConfirm',
+              'Are you sure you want to remove {{name}} from {{department}}?',
+              {
+                name: memberToRemove?.name,
+                department: department?.name,
+              }
+            )}
+          </p>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button
+              variant="secondary"
+              onClick={() => setMemberToRemove(null)}
+              disabled={isRemovingMember}
+            >
+              {t('common.cancel', 'Cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleConfirmRemoveMember}
+              disabled={isRemovingMember}
+            >
+              {isRemovingMember ? t('common.removing', 'Removing...') : t('common.remove', 'Remove')}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

@@ -10,7 +10,8 @@ const listAgentsSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().trim().optional(),
-  departmentId: z.string().trim().optional(),
+  departmentId: z.string().trim().optional().transform((v) => (v && v.length > 0 ? v : undefined)),
+  role: z.enum(['agent', 'department_head', 'all']).optional(),
   includeInactive: z
     .preprocess((val) => {
       if (typeof val === 'string') return val === 'true' || val === '1'
@@ -18,6 +19,12 @@ const listAgentsSchema = z.object({
     }, z.boolean())
     .optional(),
   status: z.enum(['all', 'active', 'inactive']).optional(),
+  includeDepartment: z
+    .preprocess((val) => {
+      if (typeof val === 'string') return val === 'true' || val === '1'
+      return Boolean(val)
+    }, z.boolean())
+    .optional(),
 })
 
 const listCustomersSchema = z.object({
@@ -214,22 +221,33 @@ usersRouter.get(
     }
 
     try {
-      const { page, pageSize, search, includeInactive, status, departmentId } = parsed.data
+      const { page, pageSize, search, includeInactive, status, departmentId, includeDepartment, role } = parsed.data
       const shouldIncludeInactive = Boolean(includeInactive || status === 'all')
+      const withDept = Boolean(includeDepartment || departmentId)
 
       let deptFilter: Prisma.UserWhereInput = {}
       let roleFilter: Prisma.UserWhereInput['role'] = UserRole.agent
 
-      if (req.user!.role === UserRole.department_head) {
+      if (role === 'all') {
+        roleFilter = { in: [UserRole.agent, UserRole.department_head] }
+      } else if (role === 'department_head') {
+        roleFilter = UserRole.department_head
+      } else if (role === 'agent') {
+        roleFilter = UserRole.agent
+      } else if (req.user!.role === UserRole.department_head) {
         const user = await prisma.user.findUnique({
           where: { id: req.user!.id },
           select: { departmentId: true, headedDepartment: { select: { id: true } } },
         })
         const myDeptId = user?.headedDepartment?.id ?? user?.departmentId
-        deptFilter = { departmentId: myDeptId ?? '__none__' }
+        if (departmentId === 'none' || departmentId === 'unassigned') {
+          deptFilter = { departmentId: null }
+        } else {
+          deptFilter = { departmentId: myDeptId ?? '__none__' }
+        }
         roleFilter = { in: [UserRole.agent, UserRole.department_head] }
       } else if (departmentId) {
-        deptFilter = { departmentId: departmentId === 'none' ? null : departmentId }
+        deptFilter = { departmentId: departmentId === 'none' || departmentId === 'unassigned' ? null : departmentId }
         roleFilter = { in: [UserRole.agent, UserRole.department_head] }
       }
 
@@ -251,6 +269,18 @@ usersRouter.get(
           : {}),
       }
 
+      const deptFields = withDept
+        ? {
+            departmentId: true,
+            department: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          }
+        : {}
+
       const select = shouldIncludeInactive || status
         ? {
             id: true,
@@ -258,11 +288,13 @@ usersRouter.get(
             email: true,
             role: true,
             isActive: true,
+            ...deptFields,
           }
         : {
             id: true,
             name: true,
             email: true,
+            ...deptFields,
           }
 
       const [agents, total] = await prisma.$transaction([

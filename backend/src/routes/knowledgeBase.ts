@@ -112,7 +112,7 @@ const updateCategorySchema = z.object({
  */
 knowledgeBaseRouter.get('/categories', async (_req, res) => {
   try {
-    const categories = await prisma.articleCategory.findMany({
+    let categories = await prisma.articleCategory.findMany({
       orderBy: { name: 'asc' },
       select: {
         id: true,
@@ -129,6 +129,39 @@ knowledgeBaseRouter.get('/categories', async (_req, res) => {
         },
       },
     })
+
+    if (categories.length === 0 && process.env.NODE_ENV !== 'test') {
+      const defaults = [
+        { name: 'General Help', slug: 'general-help', description: 'General guides, FAQs, and portal overview' },
+        { name: 'Account & Access', slug: 'account-and-access', description: 'Login, password reset, 2FA, and account management' },
+        { name: 'Technical Support', slug: 'technical-support', description: 'Troubleshooting, hardware and software issue resolution' },
+        { name: 'Billing & Inquiries', slug: 'billing-and-inquiries', description: 'Invoicing, payment inquiries, and plan management' },
+      ]
+      for (const d of defaults) {
+        await prisma.articleCategory.upsert({
+          where: { slug: d.slug },
+          update: {},
+          create: d,
+        }).catch(() => {})
+      }
+      categories = await prisma.articleCategory.findMany({
+        orderBy: { name: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+          createdAt: true,
+          _count: {
+            select: {
+              articles: {
+                where: { status: ArticleStatus.published },
+              },
+            },
+          },
+        },
+      })
+    }
 
     res.status(200).json({
       success: true,

@@ -57,11 +57,11 @@ export function Modal({
         <div
           role="dialog"
           aria-modal="true"
-          className={`w-full ${sizeClasses[size]} transform overflow-hidden rounded-xl bg-white p-6 text-left align-middle shadow-xl transition-all border border-[#E2E8F0]`}
+          className={`relative z-10 w-full ${sizeClasses[size]} max-h-[calc(100vh-2rem)] flex flex-col transform rounded-xl bg-white p-6 text-left align-middle shadow-xl transition-all border border-[#E2E8F0] my-auto`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
+          <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] shrink-0">
             {title && (
               <h3 className="text-base font-semibold text-[#0F172A]">{title}</h3>
             )}
@@ -76,11 +76,11 @@ export function Modal({
           </div>
 
           {/* Content */}
-          <div className="py-4 text-sm text-slate-700">{children}</div>
+          <div className="py-4 text-sm text-slate-700 overflow-y-auto flex-1 min-h-0">{children}</div>
 
           {/* Footer */}
           {footer && (
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E2E8F0]">
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E2E8F0] shrink-0">
               {footer}
             </div>
           )}

@@ -42,8 +42,15 @@ export const userApi = {
     includeInactive?: boolean;
     status?: string;
     departmentId?: string;
+    includeDepartment?: boolean;
+    role?: 'agent' | 'department_head' | 'all';
   }): Promise<PaginatedAgents> {
-    const res = await apiClient.get<ApiResponse<PaginatedAgents>>('/users/agents', { params });
+    const res = await apiClient.get<ApiResponse<PaginatedAgents>>('/users/agents', {
+      params: {
+        includeDepartment: true,
+        ...params,
+      },
+    });
     if (!res.data.data) {
       throw new Error(res.data.message || 'Failed to load agents');
     }
