@@ -34,7 +34,7 @@ test.describe('Customer Ticket Operations and Isolation', () => {
     // Log in as Customer A
     await page.goto('/login');
     await page.getByLabel('Email address').fill(customerA.email);
-    await page.getByLabel('Password').fill(customerA.password);
+    await page.getByLabel('Password', { exact: true }).fill(customerA.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
     await expect(page).toHaveURL(/.*\/customer\/dashboard/);
 
@@ -71,7 +71,7 @@ test.describe('Customer Ticket Operations and Isolation', () => {
     // Log in as Customer A
     await page.goto('/login');
     await page.getByLabel('Email address').fill(customerA.email);
-    await page.getByLabel('Password').fill(customerA.password);
+    await page.getByLabel('Password', { exact: true }).fill(customerA.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
 
     // Navigate to My Tickets
@@ -100,7 +100,7 @@ test.describe('Customer Ticket Operations and Isolation', () => {
     // Log in as Customer B
     await page.goto('/login');
     await page.getByLabel('Email address').fill(customerB.email);
-    await page.getByLabel('Password').fill(customerB.password);
+    await page.getByLabel('Password', { exact: true }).fill(customerB.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
     await expect(page).toHaveURL(/.*\/customer\/dashboard/);
 
@@ -122,7 +122,7 @@ test.describe('Customer Ticket Operations and Isolation', () => {
     // Test client and server validation: password under 12 characters
     await page.getByLabel('Full name').fill('Invalid User');
     await page.getByLabel('Email address').fill(`invalid_${ts}@example.com`);
-    await page.getByLabel('Password').fill('short');
+    await page.getByLabel('Password', { exact: true }).fill('short');
     await page.getByRole('button', { name: 'Create Account' }).click();
 
     // Should display validation error

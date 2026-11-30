@@ -681,13 +681,14 @@ ticketsRouter.patch(
         }
 
         if (parsed.data.assigneeId !== null) {
+          const isDeptScoped = Boolean(existingTicket.departmentId || req.user!.role === UserRole.department_head)
           const assignee = await transaction.user.findFirst({
             where: {
               id: parsed.data.assigneeId,
-              role: UserRole.agent,
+              role: isDeptScoped ? { in: [UserRole.agent, UserRole.department_head] } : UserRole.agent,
               isActive: true,
             },
-            select: { id: true, ...(existingTicket.departmentId || req.user!.role === UserRole.department_head ? { departmentId: true } : {}) },
+            select: { id: true, ...(isDeptScoped ? { departmentId: true } : {}) },
           })
 
           if (!assignee) return { kind: 'invalid_assignee' as const }

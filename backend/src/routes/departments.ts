@@ -4,16 +4,29 @@ import { z } from 'zod'
 import { prisma } from '../lib/prisma.js'
 import { authenticate, requireRole } from '../middleware/authenticate.js'
 
+const cleanOptionalString = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .nullable()
+    .transform((val) => {
+      if (val === undefined) return undefined
+      if (val === null || val === '') return null
+      return val
+    })
+
 const createDepartmentSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(2000).optional().nullable(),
-  headId: z.string().trim().min(1).max(191).optional().nullable(),
+  name: z.string().trim().min(1, 'Department name is required').max(120),
+  description: cleanOptionalString(2000),
+  headId: cleanOptionalString(191),
 })
 
 const updateDepartmentSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
-  description: z.string().trim().max(2000).optional().nullable(),
-  headId: z.string().trim().min(1).max(191).optional().nullable(),
+  description: cleanOptionalString(2000),
+  headId: cleanOptionalString(191),
 })
 
 const addMemberSchema = z.object({
@@ -272,7 +285,7 @@ departmentsRouter.get(
 departmentsRouter.get(
   '/',
   authenticate,
-  requireRole(UserRole.admin, UserRole.head, UserRole.department_head),
+  requireRole(UserRole.admin, UserRole.head, UserRole.department_head, UserRole.agent),
   async (req, res) => {
     const parsed = listDepartmentsSchema.safeParse(req.query)
     if (!parsed.success) {
@@ -288,20 +301,7 @@ departmentsRouter.get(
 
       let where: Prisma.DepartmentWhereInput = {}
 
-      if (req.user!.role === UserRole.department_head) {
-        const myDeptId = await resolveDeptHeadDepartmentId(req.user!.id)
-        if (!myDeptId) {
-          res.status(200).json({
-            success: true,
-            data: {
-              departments: [],
-              pagination: { page, pageSize, total: 0, totalPages: 0 },
-            },
-          })
-          return
-        }
-        where = { id: myDeptId }
-      } else if (search) {
+      if (search) {
         where = {
           OR: [
             { name: { contains: search } },
@@ -366,7 +366,7 @@ departmentsRouter.post(
 
     try {
       const department = await prisma.$transaction(async (tx) => {
-        // If headId provided, verify user
+        // If headId provided, verify user and clear any other department they might head
         if (parsed.data.headId) {
           const headUser = await tx.user.findFirst({
             where: { id: parsed.data.headId, isActive: true },
@@ -374,6 +374,14 @@ departmentsRouter.post(
           })
           if (!headUser) {
             throw new Error('INVALID_HEAD')
+          }
+
+          // Clear headId from any existing department so unique constraint passes
+          if (tx.department.updateMany) {
+            await tx.department.updateMany({
+              where: { headId: parsed.data.headId },
+              data: { headId: null },
+            })
           }
         }
 
@@ -426,6 +434,16 @@ departmentsRouter.post(
       }
 
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const target = Array.isArray(error.meta?.target)
+          ? (error.meta?.target as string[]).join(',')
+          : String(error.meta?.target || '')
+        if (target.includes('name')) {
+          res.status(409).json({
+            success: false,
+            message: `A department with the name "${parsed.data.name}" already exists`,
+          })
+          return
+        }
         res.status(409).json({
           success: false,
           message: 'A department with this name or head already exists',
@@ -548,6 +566,14 @@ departmentsRouter.patch(
             select: { id: true },
           })
           if (!headUser) throw new Error('INVALID_HEAD')
+
+          // Clear headId from any other department so unique constraint passes
+          if (tx.department.updateMany) {
+            await tx.department.updateMany({
+              where: { headId: parsed.data.headId, id: { not: id } },
+              data: { headId: null },
+            })
+          }
         }
 
         const dept = await tx.department.update({
@@ -569,6 +595,20 @@ departmentsRouter.patch(
               departmentId: id,
             },
           })
+        }
+
+        // If previous head was replaced or removed, revert their role if they don't head another department
+        if (existingDept.headId && existingDept.headId !== parsed.data.headId) {
+          const otherHeaded = await tx.department.findFirst({
+            where: { headId: existingDept.headId, id: { not: id } },
+            select: { id: true },
+          })
+          if (!otherHeaded) {
+            await tx.user.update({
+              where: { id: existingDept.headId },
+              data: { role: UserRole.agent },
+            })
+          }
         }
 
         await tx.auditLog.create({
@@ -604,6 +644,16 @@ departmentsRouter.patch(
       }
 
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const target = Array.isArray(error.meta?.target)
+          ? (error.meta?.target as string[]).join(',')
+          : String(error.meta?.target || '')
+        if (target.includes('name')) {
+          res.status(409).json({
+            success: false,
+            message: `A department with the name "${parsed.data.name}" already exists`,
+          })
+          return
+        }
         res.status(409).json({
           success: false,
           message: 'A department with this name or head already exists',
@@ -628,7 +678,8 @@ departmentsRouter.delete(
   authenticate,
   requireRole(UserRole.admin),
   async (req, res) => {
-    const id = req.params.id
+    const rawId = req.params.id
+    const id = Array.isArray(rawId) ? rawId[0] : rawId
     if (!id || typeof id !== 'string') {
       res.status(400).json({ success: false, message: 'Invalid department ID' })
       return
@@ -638,21 +689,62 @@ departmentsRouter.delete(
       const result = await prisma.$transaction(async (tx) => {
         const existing = await tx.department.findUnique({
           where: { id },
-          select: { id: true, name: true },
+          select: {
+            id: true,
+            name: true,
+            headId: true,
+            _count: {
+              select: {
+                members: true,
+                tickets: true,
+              },
+            },
+          },
         })
 
-        if (!existing) return null
+        if (!existing) return { kind: 'not_found' as const }
 
-        // Safe disassociation
+        // Block deletion if department has active agents or tickets
+        const memberCount = existing._count?.members ?? 0
+        const ticketCount = existing._count?.tickets ?? 0
+        if (memberCount > 0 || ticketCount > 0) {
+          const reasons: string[] = []
+          if (memberCount > 0) {
+            reasons.push(`${memberCount} assigned agent${memberCount > 1 ? 's' : ''}`)
+          }
+          if (ticketCount > 0) {
+            reasons.push(`${ticketCount} ticket${ticketCount > 1 ? 's' : ''}`)
+          }
+          return {
+            kind: 'blocked' as const,
+            message: `Cannot delete department "${existing.name}" because it still has ${reasons.join(' and ')}. Please reassign or remove all agents and tickets before deleting this department.`,
+          }
+        }
+
+        // Safe disassociation of any remaining users, tickets, or articles
         await tx.user.updateMany({
           where: { departmentId: id },
           data: { departmentId: null },
         })
 
+        if (existing.headId) {
+          await tx.user.updateMany({
+            where: { id: existing.headId },
+            data: { role: UserRole.agent },
+          })
+        }
+
         await tx.ticket.updateMany({
           where: { departmentId: id },
           data: { departmentId: null },
         })
+
+        if (tx.article) {
+          await tx.article.updateMany({
+            where: { departmentId: id },
+            data: { departmentId: null },
+          })
+        }
 
         await tx.department.delete({
           where: { id },
@@ -669,11 +761,19 @@ departmentsRouter.delete(
           },
         })
 
-        return existing
+        return { kind: 'deleted' as const, existing }
       })
 
-      if (!result) {
+      if (result.kind === 'not_found') {
         res.status(404).json({ success: false, message: 'Department not found' })
+        return
+      }
+
+      if (result.kind === 'blocked') {
+        res.status(409).json({
+          success: false,
+          message: result.message,
+        })
         return
       }
 
@@ -745,14 +845,15 @@ departmentsRouter.get(
 )
 
 // --------------------------------------------------------------------------
-// 9. POST /api/departments/:id/members - Add agent/member to department (Admin)
+// 9. POST /api/departments/:id/members - Add agent/member to department
 // --------------------------------------------------------------------------
 departmentsRouter.post(
   '/:id/members',
   authenticate,
-  requireRole(UserRole.admin),
+  requireRole(UserRole.admin, UserRole.department_head),
   async (req, res) => {
-    const id = req.params.id
+    const rawId = req.params.id
+    const id = Array.isArray(rawId) ? rawId[0] : rawId
     if (!id || typeof id !== 'string') {
       res.status(400).json({ success: false, message: 'Invalid department ID' })
       return
@@ -768,26 +869,52 @@ departmentsRouter.post(
     }
 
     try {
+      if (req.user!.role === UserRole.department_head) {
+        const myDeptId = await resolveDeptHeadDepartmentId(req.user!.id)
+        if (myDeptId !== id) {
+          res.status(403).json({
+            success: false,
+            message: 'You do not have permission to manage members of other departments',
+          })
+          return
+        }
+      }
+
       const result = await prisma.$transaction(async (tx) => {
         const department = await tx.department.findUnique({
           where: { id },
-          select: { id: true, name: true },
+          select: { id: true, name: true, headId: true },
         })
         if (!department) return { kind: 'department_not_found' as const }
 
         const user = await tx.user.findFirst({
-          where: {
-            id: parsed.data.userId,
-            isActive: true,
-            role: { in: [UserRole.agent, UserRole.department_head] },
-          },
-          select: { id: true, name: true, departmentId: true },
+          where: { id: parsed.data.userId },
+          select: { id: true, name: true, role: true, isActive: true, departmentId: true },
         })
-        if (!user) return { kind: 'invalid_user' as const }
+        if (!user || !user.isActive) {
+          return { kind: 'user_not_found' as const }
+        }
 
+        if (user.role !== UserRole.agent && user.role !== UserRole.department_head) {
+          return { kind: 'invalid_role' as const }
+        }
+
+        if (user.departmentId === id) {
+          return { kind: 'already_member' as const }
+        }
+
+        if (req.user!.role === UserRole.department_head && user.departmentId !== null) {
+          return { kind: 'cross_department_forbidden' as const }
+        }
+
+        const shouldBeHead = department.headId === user.id
         await tx.user.update({
           where: { id: user.id },
-          data: { departmentId: id },
+          data: {
+            departmentId: id,
+            ...(user.role === UserRole.department_head && !shouldBeHead ? { role: UserRole.agent } : {}),
+            ...(shouldBeHead ? { role: UserRole.department_head } : {}),
+          },
         })
 
         await tx.auditLog.create({
@@ -810,10 +937,34 @@ departmentsRouter.post(
         return
       }
 
-      if (result.kind === 'invalid_user') {
+      if (result.kind === 'user_not_found') {
+        res.status(404).json({
+          success: false,
+          message: 'Active agent user not found',
+        })
+        return
+      }
+
+      if (result.kind === 'invalid_role') {
         res.status(422).json({
           success: false,
-          message: 'User must be an active agent or department head',
+          message: 'Only agents can be assigned to departments',
+        })
+        return
+      }
+
+      if (result.kind === 'already_member') {
+        res.status(409).json({
+          success: false,
+          message: 'Agent is already assigned to this department',
+        })
+        return
+      }
+
+      if (result.kind === 'cross_department_forbidden') {
+        res.status(403).json({
+          success: false,
+          message: 'Department heads can only add unassigned agents. Reassignments between departments must be authorized by an Administrator',
         })
         return
       }
@@ -833,21 +984,35 @@ departmentsRouter.post(
 )
 
 // --------------------------------------------------------------------------
-// 10. DELETE /api/departments/:id/members/:userId - Remove member (Admin)
+// 10. DELETE /api/departments/:id/members/:userId - Remove member
 // --------------------------------------------------------------------------
 departmentsRouter.delete(
   '/:id/members/:userId',
   authenticate,
-  requireRole(UserRole.admin),
+  requireRole(UserRole.admin, UserRole.department_head),
   async (req, res) => {
-    const id = req.params.id
-    const userId = req.params.userId
+    const rawId = req.params.id
+    const id = Array.isArray(rawId) ? rawId[0] : rawId
+    const rawUserId = req.params.userId
+    const userId = Array.isArray(rawUserId) ? rawUserId[0] : rawUserId
+
     if (typeof id !== 'string' || typeof userId !== 'string') {
       res.status(400).json({ success: false, message: 'Invalid request parameters' })
       return
     }
 
     try {
+      if (req.user!.role === UserRole.department_head) {
+        const myDeptId = await resolveDeptHeadDepartmentId(req.user!.id)
+        if (myDeptId !== id) {
+          res.status(403).json({
+            success: false,
+            message: 'You do not have permission to manage members of other departments',
+          })
+          return
+        }
+      }
+
       const result = await prisma.$transaction(async (tx) => {
         const department = await tx.department.findUnique({
           where: { id },
@@ -857,12 +1022,16 @@ departmentsRouter.delete(
 
         const user = await tx.user.findFirst({
           where: { id: userId, departmentId: id },
-          select: { id: true, name: true },
+          select: { id: true, name: true, role: true },
         })
         if (!user) return { kind: 'not_member' as const }
 
-        // If this user was the designated department head, also clear headId on department
+        // If user is designated department head:
         if (department.headId === user.id) {
+          if (req.user!.role === UserRole.department_head) {
+            return { kind: 'cannot_remove_head' as const }
+          }
+          // Admin removing head clears headId on department
           await tx.department.update({
             where: { id },
             data: { headId: null },
@@ -871,7 +1040,10 @@ departmentsRouter.delete(
 
         await tx.user.update({
           where: { id: user.id },
-          data: { departmentId: null },
+          data: {
+            departmentId: null,
+            ...(department.headId === user.id || user.role === UserRole.department_head ? { role: UserRole.agent } : {}),
+          },
         })
 
         await tx.auditLog.create({
@@ -895,6 +1067,14 @@ departmentsRouter.delete(
 
       if (result.kind === 'not_member') {
         res.status(404).json({ success: false, message: 'User is not a member of this department' })
+        return
+      }
+
+      if (result.kind === 'cannot_remove_head') {
+        res.status(403).json({
+          success: false,
+          message: 'Department Heads cannot remove the designated Department Head',
+        })
         return
       }
 

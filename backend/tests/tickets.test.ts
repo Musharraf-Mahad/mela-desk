@@ -26,6 +26,7 @@ const { prismaMock, publishTicketEventMock, sendTicketEmailNotificationMock } = 
       create: vi.fn(),
     },
     $transaction: vi.fn(),
+    $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
   },
   publishTicketEventMock: vi.fn(),
@@ -57,6 +58,7 @@ describe('ticket routes', () => {
     prismaMock.$transaction.mockImplementation(async (operation) =>
       typeof operation === 'function' ? operation(prismaMock) : Promise.all(operation),
     )
+    prismaMock.$executeRaw.mockResolvedValue(1)
     server = app.listen(0)
     await once(server, 'listening')
     const address = server.address() as AddressInfo
@@ -114,6 +116,9 @@ describe('ticket routes', () => {
   })
 
   it('creates a ticket for the authenticated customer, not a supplied owner', async () => {
+    prismaMock.$queryRaw
+  .mockResolvedValueOnce([{ counterValue: 0 }])
+  .mockResolvedValueOnce([{ max_seq: 0 }])
     prismaMock.session.findFirst.mockResolvedValue({ user: customer })
     prismaMock.ticket.create.mockResolvedValue({
       id: 'ticket-1',
@@ -805,7 +810,7 @@ describe('ticket routes', () => {
     expect(response.status).toBe(200)
     expect(transaction.ticket.findFirst).toHaveBeenCalledWith({
       where: { id: 'ticket-1' },
-      select: { id: true, assigneeId: true },
+      select: { id: true, assigneeId: true, departmentId: true },
     })
     expect(transaction.user.findFirst).toHaveBeenCalledWith({
       where: { id: 'agent-2', role: 'agent', isActive: true },

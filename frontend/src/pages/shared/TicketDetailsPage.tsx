@@ -84,7 +84,7 @@ export function TicketDetailsPage() {
         .then((res) => setActiveAgents(res.agents))
         .catch(() => {});
     }
-    if (user?.role === 'admin') {
+    if (user?.role === 'admin' || user?.role === 'department_head' || user?.role === 'agent') {
       departmentApi
         .getDepartments({ page: 1, pageSize: 100 })
         .then((res) => setDepartments(res.departments))

@@ -68,7 +68,7 @@ test.describe('Agent Support Queue, Claiming, Notes and Customer Visibility', ()
   test('7. Agent login and viewing the real support queue', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Email address').fill(agent.email);
-    await page.getByLabel('Password').fill(agent.password);
+    await page.getByLabel('Password', { exact: true }).fill(agent.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
 
     // Role-based redirect to agent dashboard
@@ -88,7 +88,7 @@ test.describe('Agent Support Queue, Claiming, Notes and Customer Visibility', ()
     // Log in as Agent Dave
     await page.goto('/login');
     await page.getByLabel('Email address').fill(agent.email);
-    await page.getByLabel('Password').fill(agent.password);
+    await page.getByLabel('Password', { exact: true }).fill(agent.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
 
     await page.goto('/agent/queue');
@@ -113,7 +113,7 @@ test.describe('Agent Support Queue, Claiming, Notes and Customer Visibility', ()
     // Log in as Agent Dave
     await page.goto('/login');
     await page.getByLabel('Email address').fill(agent.email);
-    await page.getByLabel('Password').fill(agent.password);
+    await page.getByLabel('Password', { exact: true }).fill(agent.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
 
     await page.goto(`/agent/tickets/${ticketId}`);
@@ -131,7 +131,7 @@ test.describe('Agent Support Queue, Claiming, Notes and Customer Visibility', ()
     // Log in as Agent Dave
     await page.goto('/login');
     await page.getByLabel('Email address').fill(agent.email);
-    await page.getByLabel('Password').fill(agent.password);
+    await page.getByLabel('Password', { exact: true }).fill(agent.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
 
     await page.goto(`/agent/tickets/${ticketId}`);
@@ -158,7 +158,7 @@ test.describe('Agent Support Queue, Claiming, Notes and Customer Visibility', ()
     // Log in as Customer Gamma
     await page.goto('/login');
     await page.getByLabel('Email address').fill(customer.email);
-    await page.getByLabel('Password').fill(customer.password);
+    await page.getByLabel('Password', { exact: true }).fill(customer.password);
     await page.getByRole('button', { name: 'Sign In' }).click();
     await expect(page).toHaveURL(/.*\/customer\/dashboard/);
 

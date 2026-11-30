@@ -22,6 +22,15 @@ import type { Department, User } from '../../types/auth';
 import type { PaginationMeta } from '../../types/api';
 import { Search, Plus, Building2, Users, Edit2, Trash2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react';
 
+const extractErrorMessage = (err: unknown, fallback: string): string => {
+  if (!err) return fallback;
+  if (typeof err === 'string') return err;
+  if (typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string') {
+    return (err as { message: string }).message;
+  }
+  return fallback;
+};
+
 export function DepartmentManagementPage() {
   const { t } = useTranslation();
 
@@ -60,11 +69,13 @@ export function DepartmentManagementPage() {
   const [memberToAddId, setMemberToAddId] = useState('');
   const [isAddingMember, setIsAddingMember] = useState(false);
   const [membersError, setMembersError] = useState<string | null>(null);
+  const [membersSuccess, setMembersSuccess] = useState<string | null>(null);
 
   // Delete Confirmation Modal
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deptToDelete, setDeptToDelete] = useState<Department | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
 
   // Search debounce
   useEffect(() => {
@@ -93,7 +104,7 @@ export function DepartmentManagementPage() {
         }
       } catch (err: unknown) {
         if (isMounted) {
-          setError(err instanceof Error ? err.message : t('departments.loadError', 'Failed to load departments'));
+          setError(extractErrorMessage(err, t('departments.loadError', 'Failed to load departments')));
         }
       } finally {
         if (isMounted) setIsLoading(false);
@@ -109,7 +120,7 @@ export function DepartmentManagementPage() {
   useEffect(() => {
     (async () => {
       try {
-        const data = await userApi.getAgents({ pageSize: 100 });
+        const data = await userApi.getAgents({ pageSize: 100, role: 'all' });
         setAllAgents(data.agents);
       } catch {
         // Non-fatal if agents fail to preload
@@ -145,18 +156,21 @@ export function DepartmentManagementPage() {
     setIsSubmittingForm(true);
     setFormError(null);
 
+    const trimmedDesc = formDescription.trim();
+    const payloadDescription = trimmedDesc.length > 0 ? trimmedDesc : null;
+
     try {
       if (editingDept) {
         await departmentApi.updateDepartment(editingDept.id, {
           name: formName.trim(),
-          description: formDescription.trim() || null,
+          description: payloadDescription,
           headId: formHeadId || null,
         });
         setSuccessMessage(t('departments.updateSuccess', 'Department updated successfully'));
       } else {
         await departmentApi.createDepartment({
           name: formName.trim(),
-          description: formDescription.trim() || null,
+          description: payloadDescription,
           headId: formHeadId || null,
         });
         setSuccessMessage(t('departments.createSuccess', 'Department created successfully'));
@@ -164,7 +178,7 @@ export function DepartmentManagementPage() {
       setIsFormModalOpen(false);
       setRefreshTrigger((prev) => prev + 1);
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : t('common.error', 'An error occurred'));
+      setFormError(extractErrorMessage(err, t('common.error', 'An error occurred')));
     } finally {
       setIsSubmittingForm(false);
     }
@@ -175,13 +189,14 @@ export function DepartmentManagementPage() {
     setIsMembersModalOpen(true);
     setIsLoadingMembers(true);
     setMembersError(null);
+    setMembersSuccess(null);
     setMemberToAddId('');
 
     try {
       const members = await departmentApi.getDepartmentMembers(dept.id);
       setDeptMembers(members);
     } catch (err: unknown) {
-      setMembersError(err instanceof Error ? err.message : t('departments.membersLoadError', 'Failed to load department members'));
+      setMembersError(extractErrorMessage(err, t('departments.membersLoadError', 'Failed to load department members')));
     } finally {
       setIsLoadingMembers(false);
     }
@@ -193,15 +208,17 @@ export function DepartmentManagementPage() {
 
     setIsAddingMember(true);
     setMembersError(null);
+    setMembersSuccess(null);
 
     try {
       await departmentApi.addDepartmentMember(selectedDeptForMembers.id, memberToAddId);
       const updatedMembers = await departmentApi.getDepartmentMembers(selectedDeptForMembers.id);
       setDeptMembers(updatedMembers);
       setMemberToAddId('');
+      setMembersSuccess(t('departments.memberAddedSuccess', 'Agent added to department successfully.'));
       setRefreshTrigger((prev) => prev + 1);
     } catch (err: unknown) {
-      setMembersError(err instanceof Error ? err.message : t('departments.addMemberError', 'Failed to add member'));
+      setMembersError(extractErrorMessage(err, t('departments.addMemberError', 'Failed to add member')));
     } finally {
       setIsAddingMember(false);
     }
@@ -210,13 +227,16 @@ export function DepartmentManagementPage() {
   const handleRemoveMember = async (userId: string) => {
     if (!selectedDeptForMembers) return;
     setIsLoadingMembers(true);
+    setMembersError(null);
+    setMembersSuccess(null);
     try {
       await departmentApi.removeDepartmentMember(selectedDeptForMembers.id, userId);
       const updatedMembers = await departmentApi.getDepartmentMembers(selectedDeptForMembers.id);
       setDeptMembers(updatedMembers);
+      setMembersSuccess(t('departments.memberRemovedSuccess', 'Agent removed from department successfully.'));
       setRefreshTrigger((prev) => prev + 1);
     } catch (err: unknown) {
-      setMembersError(err instanceof Error ? err.message : t('departments.removeMemberError', 'Failed to remove member'));
+      setMembersError(extractErrorMessage(err, t('departments.removeMemberError', 'Failed to remove member')));
     } finally {
       setIsLoadingMembers(false);
     }
@@ -225,6 +245,7 @@ export function DepartmentManagementPage() {
   const handleDeleteDepartment = async () => {
     if (!deptToDelete) return;
     setIsDeleting(true);
+    setDeleteModalError(null);
     try {
       await departmentApi.deleteDepartment(deptToDelete.id);
       setSuccessMessage(t('departments.deleteSuccess', 'Department deleted successfully'));
@@ -232,11 +253,17 @@ export function DepartmentManagementPage() {
       setDeptToDelete(null);
       setRefreshTrigger((prev) => prev + 1);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : t('departments.deleteError', 'Failed to delete department'));
+      setDeleteModalError(extractErrorMessage(err, t('departments.deleteError', 'Failed to delete department')));
     } finally {
       setIsDeleting(false);
     }
   };
+
+  const isDeptEligibleForDelete = Boolean(
+    deptToDelete &&
+      (deptToDelete._count?.members ?? 0) === 0 &&
+      (deptToDelete._count?.tickets ?? 0) === 0
+  );
 
   // Agents available to be added as members (not currently in selected department)
   const availableAgentsForMember = allAgents.filter(
@@ -369,9 +396,14 @@ export function DepartmentManagementPage() {
                           size="sm"
                           onClick={() => {
                             setDeptToDelete(dept);
+                            setDeleteModalError(null);
                             setIsDeleteModalOpen(true);
                           }}
-                          title={t('common.delete', 'Delete')}
+                          title={
+                            (dept._count?.members ?? 0) > 0 || (dept._count?.tickets ?? 0) > 0
+                              ? t('departments.deleteBlockedTooltip', 'Cannot delete department with active agents or tickets')
+                              : t('common.delete', 'Delete')
+                          }
                         >
                           <Trash2 className="w-3.5 h-3.5 text-rose-500" />
                         </Button>
@@ -421,7 +453,19 @@ export function DepartmentManagementPage() {
         onClose={() => !isSubmittingForm && setIsFormModalOpen(false)}
         title={editingDept ? t('departments.editDepartment', 'Edit Department') : t('departments.createDepartment', 'Create Department')}
       >
-        <form onSubmit={handleSaveDepartment} className="space-y-4">
+        <form
+          onSubmit={handleSaveDepartment}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              if (e.target instanceof HTMLTextAreaElement) {
+                if (!e.ctrlKey && !e.metaKey) return;
+              }
+              e.preventDefault();
+              handleSaveDepartment(e);
+            }
+          }}
+          className="space-y-4"
+        >
           {formError && <Alert type="error">{formError}</Alert>}
 
           <Input
@@ -430,6 +474,7 @@ export function DepartmentManagementPage() {
             onChange={(e) => setFormName(e.target.value)}
             placeholder={t('departments.namePlaceholder', 'e.g. Technical Support, Billing')}
             required
+            autoFocus
           />
 
           <Textarea
@@ -446,14 +491,17 @@ export function DepartmentManagementPage() {
             onChange={(e) => setFormHeadId(e.target.value)}
             options={[
               { value: '', label: t('departments.noHeadAssigned', 'None / Unassigned') },
+              ...(editingDept?.head && !allAgents.some((ag) => ag.id === editingDept.head!.id)
+                ? [{ value: editingDept.head.id, label: `${editingDept.head.name} (${editingDept.head.email})` }]
+                : []),
               ...allAgents.map((ag) => ({
                 value: ag.id,
-                label: `${ag.name} (${ag.email})`,
+                label: `${ag.name} (${ag.email})${ag.department?.name ? ` — (${ag.department.name})` : ' — (Unassigned)'}`,
               })),
             ]}
           />
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <div className="sticky bottom-0 -mx-6 -mb-4 px-6 py-3 bg-white border-t border-slate-200 z-10 flex items-center justify-end gap-3 mt-4">
             <Button
               type="button"
               variant="secondary"
@@ -462,8 +510,17 @@ export function DepartmentManagementPage() {
             >
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button type="submit" disabled={isSubmittingForm}>
-              {isSubmittingForm ? t('common.saving', 'Saving...') : t('common.save', 'Save')}
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={isSubmittingForm}
+              className="min-w-[120px] font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs"
+            >
+              {isSubmittingForm
+                ? t('common.saving', 'Saving...')
+                : editingDept
+                ? t('common.saveChanges', 'Save Changes')
+                : t('departments.createDepartment', 'Create Department')}
             </Button>
           </div>
         </form>
@@ -477,7 +534,8 @@ export function DepartmentManagementPage() {
         size="lg"
       >
         <div className="space-y-5">
-          {membersError && <Alert type="error">{membersError}</Alert>}
+          {membersError && <Alert type="error" onDismiss={() => setMembersError(null)}>{membersError}</Alert>}
+          {membersSuccess && <Alert type="success" onDismiss={() => setMembersSuccess(null)}>{membersSuccess}</Alert>}
 
           {/* Add Agent Form */}
           <form onSubmit={handleAddMember} className="flex items-end gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
@@ -490,7 +548,7 @@ export function DepartmentManagementPage() {
                   { value: '', label: t('departments.selectAgent', 'Select an agent...') },
                   ...availableAgentsForMember.map((ag) => ({
                     value: ag.id,
-                    label: `${ag.name} (${ag.email})`,
+                    label: `${ag.name} (${ag.email}) — ${ag.department ? `[${ag.department.name}]` : t('departments.unassigned', 'Unassigned')}`,
                   })),
                 ]}
               />
@@ -528,6 +586,9 @@ export function DepartmentManagementPage() {
                             {t('roles.department_head', 'Department Head')}
                           </Badge>
                         )}
+                        <Badge variant={member.isActive ? 'emerald' : 'slate'} size="sm">
+                          {member.isActive ? t('common.active', 'Active') : t('common.inactive', 'Inactive')}
+                        </Badge>
                       </div>
                       <span className="text-xs text-slate-400">{member.email}</span>
                     </div>
@@ -562,13 +623,32 @@ export function DepartmentManagementPage() {
         size="sm"
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-600">
-            {t(
-              'departments.deleteConfirmMessage',
-              'Are you sure you want to delete "{{name}}"? Associated agents and tickets will have their department unassigned safely without deleting their records.',
-              { name: deptToDelete?.name }
-            )}
-          </p>
+          {deleteModalError && (
+            <Alert type="error" onDismiss={() => setDeleteModalError(null)}>
+              {deleteModalError}
+            </Alert>
+          )}
+
+          {!isDeptEligibleForDelete ? (
+            <Alert type="warning">
+              {t(
+                'departments.deleteBlockedWarning',
+                'This department cannot be deleted because it still has {{members}} assigned agent(s) and {{tickets}} associated ticket(s). Please reassign or remove all agents and tickets before deleting this department.',
+                {
+                  members: deptToDelete?._count?.members ?? 0,
+                  tickets: deptToDelete?._count?.tickets ?? 0,
+                }
+              )}
+            </Alert>
+          ) : (
+            <p className="text-sm text-slate-600">
+              {t(
+                'departments.deleteEligibleConfirm',
+                'Are you sure you want to permanently delete "{{name}}"? This action cannot be undone.',
+                { name: deptToDelete?.name }
+              )}
+            </p>
+          )}
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <Button
@@ -581,7 +661,7 @@ export function DepartmentManagementPage() {
             <Button
               variant="danger"
               onClick={handleDeleteDepartment}
-              disabled={isDeleting}
+              disabled={isDeleting || !isDeptEligibleForDelete}
             >
               {isDeleting ? t('common.deleting', 'Deleting...') : t('common.delete', 'Delete')}
             </Button>

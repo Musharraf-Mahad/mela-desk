@@ -22,29 +22,29 @@ describe('ticketNumber library', () => {
     expect(parseTicketNumber('TKT-ABC')).toBeNull()
   })
 
-  it('allocates next ticket number using mock/fallback transaction', async () => {
-    const mockTx = {
-      ticketCounter: {
-        upsert: vi.fn().mockResolvedValue({ id: 1, lastValue: 5 }),
-      },
-    } as any
-
-    const allocated = await allocateNextTicketNumber(mockTx)
-    expect(allocated).toBe('TKT-000005')
-    expect(mockTx.ticketCounter.upsert).toHaveBeenCalledWith({
-      where: { id: 1 },
-      create: { id: 1, lastValue: 1 },
-      update: { lastValue: { increment: 1 } },
-    })
-  })
-
-  it('allocates next ticket number using raw SQL with row-locking query', async () => {
+  it('allocates the next ticket number using the SQL counter and fallback', async () => {
     const mockTx = {
       $executeRaw: vi.fn().mockResolvedValue(1),
-      $queryRaw: vi.fn().mockResolvedValue([{ last_value: 12 }]),
+      $queryRaw: vi.fn()
+        .mockResolvedValueOnce([{ counterValue: 0 }])
+        .mockResolvedValueOnce([{ max_seq: 4 }]),
     } as any
 
     const allocated = await allocateNextTicketNumber(mockTx)
+
+    expect(allocated).toBe('TKT-000005')
+    expect(mockTx.$executeRaw).toHaveBeenCalledTimes(2)
+    expect(mockTx.$queryRaw).toHaveBeenCalledTimes(2)
+  })
+
+  it('allocates the next ticket number using the SQL counter with row locking', async () => {
+    const mockTx = {
+      $executeRaw: vi.fn().mockResolvedValue(1),
+      $queryRaw: vi.fn().mockResolvedValue([{ counterValue: 12 }]),
+    } as any
+
+    const allocated = await allocateNextTicketNumber(mockTx)
+
     expect(allocated).toBe('TKT-000013')
     expect(mockTx.$executeRaw).toHaveBeenCalledTimes(2)
     expect(mockTx.$queryRaw).toHaveBeenCalledTimes(1)
