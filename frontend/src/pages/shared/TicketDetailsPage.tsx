@@ -9,6 +9,7 @@ import { PriorityBadge, StatusBadge } from '../../components/common/Badge';
 import { Alert } from '../../components/common/Alert';
 import { AttachmentList } from '../../components/common/AttachmentList';
 import { FileUploadZone } from '../../components/common/FileUploadZone';
+import { TicketRatingCard } from '../../components/tickets/TicketRatingCard';
 import { useAuth } from '../../context/AuthContext';
 import { ticketApi } from '../../api/tickets.api';
 import { departmentApi } from '../../api/departments.api';
@@ -550,6 +551,16 @@ export function TicketDetailsPage() {
               </div>
             </CardContent>
           </Card>
+
+          {/* Customer Satisfaction Rating Card */}
+          {isCustomerOwner && (
+            <TicketRatingCard
+              ticketId={ticket.id}
+              ticketStatus={ticket.status}
+              assigneeId={ticket.assignee?.id ?? null}
+              assigneeName={ticket.assignee?.name ?? null}
+            />
+          )}
 
           {/* Attachments Card */}
           <Card>

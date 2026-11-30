@@ -7,6 +7,8 @@ import type {
   PaginatedTickets,
   TicketFilterParams,
   TicketStatus,
+  TicketRating,
+  TicketRatingState,
 } from '../types/ticket';
 
 export const ticketApi = {
@@ -138,5 +140,29 @@ export const ticketApi = {
       throw new Error(res.data.message || 'Failed to claim ticket');
     }
     return res.data.data.ticket;
+  },
+
+  async getTicketRating(ticketId: string): Promise<TicketRatingState> {
+    const res = await apiClient.get<ApiResponse<TicketRatingState>>(
+      `/tickets/${ticketId}/rating`
+    );
+    if (!res.data.data) {
+      throw new Error(res.data.message || 'Failed to load ticket rating');
+    }
+    return res.data.data;
+  },
+
+  async submitTicketRating(
+    ticketId: string,
+    payload: { rating: number; comment?: string | null }
+  ): Promise<TicketRating> {
+    const res = await apiClient.post<ApiResponse<{ rating: TicketRating }>>(
+      `/tickets/${ticketId}/rating`,
+      payload
+    );
+    if (!res.data.data?.rating) {
+      throw new Error(res.data.message || 'Failed to submit ticket rating');
+    }
+    return res.data.data.rating;
   },
 };

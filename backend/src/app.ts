@@ -8,6 +8,7 @@ import authRouter from './routes/auth.js'
 import departmentsRouter from './routes/departments.js'
 import eventsRouter from './routes/events.js'
 import ticketsRouter from './routes/tickets.js'
+import ticketRatingsRouter from './routes/ticketRatings.js'
 import { attachmentsRouter } from './routes/attachments.js'
 import { publicRouter } from './routes/publicTickets.js'
 import usersRouter from './routes/users.js'
@@ -24,6 +25,7 @@ app.use('/api/auth', authRouter)
 app.use('/api/departments', departmentsRouter)
 app.use('/api/events', eventsRouter)
 app.use('/api/tickets', attachmentsRouter)
+app.use('/api/tickets', ticketRatingsRouter)
 app.use('/api/tickets', ticketsRouter)
 app.use('/api/users', usersRouter)
 app.use('/api/audit-logs', auditLogsRouter)
