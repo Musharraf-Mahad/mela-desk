@@ -13,6 +13,7 @@ import { publicRouter } from './routes/publicTickets.js'
 import usersRouter from './routes/users.js'
 import { knowledgeBaseRouter } from './routes/knowledgeBase.js'
 import reportsRouter from './routes/reports.js'
+import companySettingsRouter from './routes/companySettings.js'
 
 const app = express()
 
@@ -28,6 +29,7 @@ app.use('/api/users', usersRouter)
 app.use('/api/audit-logs', auditLogsRouter)
 app.use('/api/knowledge-base', knowledgeBaseRouter)
 app.use('/api/reports', reportsRouter)
+app.use('/api/company', companySettingsRouter)
 
 app.get('/', (_req, res) => {
   res.json({

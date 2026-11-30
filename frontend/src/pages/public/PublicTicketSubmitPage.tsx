@@ -9,6 +9,8 @@ import { Button } from '../../components/common/Button';
 import { Alert } from '../../components/common/Alert';
 import { FileUploadZone } from '../../components/common/FileUploadZone';
 import { SuggestedArticlesBox } from '../../components/knowledgeBase/SuggestedArticlesBox';
+import { CompanyLogo, CompanyContactInfo } from '../../components/common/CompanyLogo';
+import { useCompanySettings } from '../../context/CompanySettingsContext';
 import { publicTicketApi } from '../../api/publicTickets.api';
 import type { TicketCategory, PublicTicketSubmissionResponse } from '../../types/ticket';
 import {
@@ -22,6 +24,7 @@ import {
 
 export function PublicTicketSubmitPage() {
   const { t } = useTranslation();
+  const { settings } = useCompanySettings();
   const navigate = useNavigate();
 
   // Form state
@@ -190,16 +193,24 @@ export function PublicTicketSubmitPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] py-8 sm:py-12 px-4 flex flex-col justify-center">
+    <div className="min-h-screen bg-[#F8FAFC] py-8 sm:py-12 px-4 flex flex-col justify-between">
       <div className="max-w-2xl mx-auto w-full space-y-4">
-        {/* Navigation Breadcrumb */}
-        <Link
-          to="/support"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>{t('portal.backToSupport', 'Back to Support Portal')}</span>
-        </Link>
+        {/* Brand & Navigation Breadcrumb */}
+        <div className="flex items-center justify-between gap-3">
+          <Link to="/support" className="flex items-center gap-2 min-w-0">
+            <CompanyLogo size="sm" />
+            <span className="text-base font-bold text-[#0F172A] tracking-tight truncate">
+              {settings.companyName}
+            </span>
+          </Link>
+          <Link
+            to="/support"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>{t('portal.backToSupport', 'Back to Support Portal')}</span>
+          </Link>
+        </div>
 
         <Card>
           <CardHeader>
@@ -296,6 +307,11 @@ export function PublicTicketSubmitPage() {
           </CardContent>
         </Card>
       </div>
+
+      <footer className="max-w-2xl mx-auto w-full pt-8 text-center text-xs text-slate-400 space-y-1">
+        <p>{settings.companyName} — {t('companySettings.footerSuffix', 'Customer Support Ticketing System')}</p>
+        <CompanyContactInfo />
+      </footer>
     </div>
   );
 }

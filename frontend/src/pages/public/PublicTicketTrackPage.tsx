@@ -7,12 +7,15 @@ import { Button } from '../../components/common/Button';
 import { StatusBadge, PriorityBadge } from '../../components/common/Badge';
 import { Alert } from '../../components/common/Alert';
 import { AttachmentList } from '../../components/common/AttachmentList';
+import { CompanyLogo, CompanyContactInfo } from '../../components/common/CompanyLogo';
+import { useCompanySettings } from '../../context/CompanySettingsContext';
 import { publicTicketApi } from '../../api/publicTickets.api';
 import type { PublicTicketTrackResponse } from '../../types/ticket';
 import { ArrowLeft, Search, RefreshCw, KeyRound, MessageSquare, Paperclip } from 'lucide-react';
 
 export function PublicTicketTrackPage() {
   const { t, i18n } = useTranslation();
+  const { settings } = useCompanySettings();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const urlTicketNumber = searchParams.get('ticketNumber') || '';
@@ -66,24 +69,33 @@ export function PublicTicketTrackPage() {
   const locale = i18n.language === 'am' ? 'am-ET' : 'en-US';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] py-8 sm:py-12 px-4 flex flex-col justify-start">
+    <div className="min-h-screen bg-[#F8FAFC] py-8 sm:py-12 px-4 flex flex-col justify-between">
       <div className="max-w-3xl mx-auto w-full space-y-6">
-        {/* Breadcrumb Navigation */}
-        <div className="flex items-center justify-between">
-          <Link
-            to="/support"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{t('portal.backToSupport', 'Back to Support Portal')}</span>
+        {/* Brand & Breadcrumb Navigation */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link to="/support" className="flex items-center gap-2 min-w-0">
+            <CompanyLogo size="sm" />
+            <span className="text-base font-bold text-[#0F172A] tracking-tight truncate">
+              {settings.companyName}
+            </span>
           </Link>
 
-          <Link
-            to="/support/submit"
-            className="text-xs font-semibold text-blue-600 hover:underline"
-          >
-            {t('portal.submitNewTicketShort', '+ Submit New Ticket')}
-          </Link>
+          <div className="flex items-center gap-4 shrink-0">
+            <Link
+              to="/support"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{t('portal.backToSupport', 'Back to Support Portal')}</span>
+            </Link>
+
+            <Link
+              to="/support/submit"
+              className="text-xs font-semibold text-blue-600 hover:underline"
+            >
+              {t('portal.submitNewTicketShort', '+ Submit New Ticket')}
+            </Link>
+          </div>
         </div>
 
         {/* Credentials Form (always visible or compact when ticket loaded) */}
@@ -259,6 +271,11 @@ export function PublicTicketTrackPage() {
           </div>
         )}
       </div>
+
+      <footer className="max-w-3xl mx-auto w-full pt-8 text-center text-xs text-slate-400 space-y-1">
+        <p>{settings.companyName} — {t('companySettings.footerSuffix', 'Customer Support Ticketing System')}</p>
+        <CompanyContactInfo />
+      </footer>
     </div>
   );
 }
