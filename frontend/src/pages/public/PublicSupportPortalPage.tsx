@@ -2,10 +2,13 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
+import { CompanyLogo, CompanyContactInfo } from '../../components/common/CompanyLogo';
+import { useCompanySettings } from '../../context/CompanySettingsContext';
 import { LifeBuoy, FilePlus2, Search, LogIn, Globe, BookOpen } from 'lucide-react';
 
 export function PublicSupportPortalPage() {
   const { t, i18n } = useTranslation();
+  const { settings } = useCompanySettings();
 
   const toggleLanguage = () => {
     const next = i18n.language === 'am' ? 'en' : 'am';
@@ -16,10 +19,10 @@ export function PublicSupportPortalPage() {
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between">
       {/* Top Header */}
       <header className="bg-white border-b border-[#E2E8F0] px-4 sm:px-8 py-3.5 flex items-center justify-between">
-        <Link to="/support" className="flex items-center gap-2.5">
-          <span className="w-3.5 h-3.5 bg-[#2563EB] rounded-xs inline-block" />
-          <span className="text-lg font-bold text-[#0F172A] tracking-tight">{t('app.name', 'MelaDesk')}</span>
-          <span className="text-xs bg-blue-50 text-blue-700 font-semibold px-2 py-0.5 rounded-full border border-blue-200">
+        <Link to="/support" className="flex items-center gap-2.5 min-w-0">
+          <CompanyLogo size="sm" />
+          <span className="text-lg font-bold text-[#0F172A] tracking-tight truncate">{settings.companyName}</span>
+          <span className="text-xs bg-blue-50 text-blue-700 font-semibold px-2 py-0.5 rounded-full border border-blue-200 shrink-0">
             {t('portal.supportPortal', 'Support Portal')}
           </span>
         </Link>
@@ -130,8 +133,9 @@ export function PublicSupportPortalPage() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-[#E2E8F0] py-6 px-4 text-center text-xs text-slate-400 bg-white">
-        <p>{t('app.footerTitle', 'MelaDesk Customer Support Ticketing System')}</p>
+      <footer className="border-t border-[#E2E8F0] py-6 px-4 text-center text-xs text-slate-400 bg-white space-y-1.5">
+        <p>{settings.companyName} — {t('companySettings.footerSuffix', 'Customer Support Ticketing System')}</p>
+        <CompanyContactInfo />
       </footer>
     </div>
   );

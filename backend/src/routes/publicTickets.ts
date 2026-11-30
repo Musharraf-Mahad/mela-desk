@@ -7,6 +7,7 @@ import { prisma } from '../lib/prisma.js'
 import { allocateNextTicketNumber } from '../lib/ticketNumber.js'
 import { publishTicketEvent } from '../lib/ticketEvents.js'
 import { sendDirectEmail } from '../lib/ticketNotifications.js'
+import { getCompanyProfileForEmail } from '../lib/companySettings.js'
 import { createRateLimiter } from '../lib/rateLimit.js'
 import {
   parseMultipartFormData,
@@ -215,17 +216,25 @@ publicRouter.post('/tickets', async (req, res) => {
       console.error('Failed to notify staff of guest ticket:', e)
     }
 
-    // Send confirmation email to guest
+    // Send confirmation email to guest using configured company branding
+    const company = await getCompanyProfileForEmail()
+    const contactLines = [
+      company.address,
+      company.contactEmail,
+      company.contactPhone,
+    ].filter(Boolean)
+    const signatureFooter = contactLines.length > 0 ? `\n${contactLines.join(' · ')}` : ''
+
     void sendDirectEmail({
       to: parsedBody.guestEmail,
       subject: `[${ticket.ticketNumber}] Support Ticket Confirmation: ${ticket.subject}`,
       text: `Hello ${parsedBody.guestName},\n\n` +
-        `Thank you for reaching out to MelaDesk Support. We have received your request and assigned it ticket number ${ticket.ticketNumber}.\n\n` +
+        `Thank you for reaching out to ${company.companyName} Support. We have received your request and assigned it ticket number ${ticket.ticketNumber}.\n\n` +
         `You can securely track the progress of your ticket anytime using this link or credentials:\n` +
         `Ticket Number: ${ticket.ticketNumber}\n` +
         `Tracking Token: ${trackingToken}\n\n` +
         `Our support team will review your inquiry shortly.\n\n` +
-        `Best regards,\nMelaDesk Support Team`,
+        `Best regards,\n${company.companyName} Support Team${signatureFooter}`,
     })
 
     res.status(201).json({

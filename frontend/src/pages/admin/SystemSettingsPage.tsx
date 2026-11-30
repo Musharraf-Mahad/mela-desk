@@ -13,6 +13,7 @@ import {
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { Alert } from '../../components/common/Alert';
+import { CompanyProfileSettingsCard } from '../../components/admin/CompanyProfileSettingsCard';
 import { Plus, ShieldAlert } from 'lucide-react';
 
 export function SystemSettingsPage() {
@@ -73,6 +74,8 @@ export function SystemSettingsPage() {
           </Button>
         </div>
       </div>
+
+      <CompanyProfileSettingsCard />
 
       <Alert type="info" title={t('settings.constraintTitle')}>
         {t('settings.constraintDesc')}

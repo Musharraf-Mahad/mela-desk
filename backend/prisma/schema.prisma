@@ -238,3 +238,17 @@ model ArticleFeedback {
   @@map("article_feedback")
   @@index([articleId])
 }
+
+model CompanySettings {
+  id              Int      @id @default(1)
+  companyName     String   @default("MelaDesk") @map("company_name") @db.VarChar(120)
+  address         String?  @default("Dire Dawa, Sabian") @db.VarChar(255)
+  contactEmail    String?  @map("contact_email") @db.VarChar(255)
+  contactPhone    String?  @map("contact_phone") @db.VarChar(50)
+  logoFilename    String?  @map("logo_filename") @db.VarChar(255)
+  logoMimeType    String?  @map("logo_mime_type") @db.VarChar(100)
+  logoStoragePath String?  @map("logo_storage_path") @db.VarChar(500)
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("company_settings")
+}

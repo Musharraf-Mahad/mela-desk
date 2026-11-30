@@ -1,6 +1,8 @@
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
+import { useCompanySettings } from '../../context/CompanySettingsContext';
+import { CompanyLogo } from '../common/CompanyLogo';
 import { X } from 'lucide-react';
 import type { UserRole } from '../../types/auth';
 
@@ -16,6 +18,7 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { role } = useAuth();
+  const { settings } = useCompanySettings();
   const { t } = useTranslation();
 
   const getNavItems = (currentRole: UserRole | null): NavItem[] => {
@@ -73,9 +76,11 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     <div className="flex flex-col h-full bg-white border-r border-[#E2E8F0]">
       {/* Brand Header */}
       <div className="h-16 px-6 flex items-center justify-between border-b border-[#E2E8F0] shrink-0">
-        <NavLink to="/" className="flex items-center gap-2.5">
-          <span className="w-3.5 h-3.5 bg-[#2563EB] rounded-xs inline-block" />
-          <span className="text-lg font-bold text-[#0F172A] tracking-tight">{t('app.name', 'MelaDesk')}</span>
+        <NavLink to="/" className="flex items-center gap-2.5 min-w-0">
+          <CompanyLogo size="sm" />
+          <span className="text-lg font-bold text-[#0F172A] tracking-tight truncate">
+            {settings.companyName}
+          </span>
         </NavLink>
         <button
           type="button"

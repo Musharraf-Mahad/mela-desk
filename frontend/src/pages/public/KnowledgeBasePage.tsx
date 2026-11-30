@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from '../../components/common/Card';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
+import { CompanyLogo, CompanyContactInfo } from '../../components/common/CompanyLogo';
+import { useCompanySettings } from '../../context/CompanySettingsContext';
 import { knowledgeBaseApi } from '../../api/knowledgeBase.api';
 import type { Article, ArticleCategory } from '../../types/knowledgeBase';
 import {
@@ -20,6 +22,7 @@ import {
 
 export function KnowledgeBasePage() {
   const { t, i18n } = useTranslation();
+  const { settings } = useCompanySettings();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [categories, setCategories] = useState<ArticleCategory[]>([]);
@@ -116,12 +119,10 @@ export function KnowledgeBasePage() {
       <header className="border-b border-slate-200 bg-white sticky top-0 z-10 shadow-xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link to="/support" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
-              M
-            </div>
+            <CompanyLogo size="md" />
             <div>
               <span className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                MelaDesk
+                {settings.companyName}
               </span>
               <span className="text-xs text-slate-400 block -mt-0.5">
                 {t('kb.title', 'Knowledge Base')}
@@ -403,6 +404,11 @@ export function KnowledgeBasePage() {
           </div>
         </div>
       </main>
+
+      <footer className="border-t border-[#E2E8F0] py-6 px-4 text-center text-xs text-slate-400 bg-white space-y-1.5 mt-8">
+        <p>{settings.companyName} — {t('companySettings.footerSuffix', 'Customer Support Ticketing System')}</p>
+        <CompanyContactInfo />
+      </footer>
     </div>
   );
 }

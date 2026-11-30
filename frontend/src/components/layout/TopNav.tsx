@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
+import { useCompanySettings } from '../../context/CompanySettingsContext';
 import { Menu, Search, HelpCircle, User as UserIcon, LogOut } from 'lucide-react';
 import { RoleBadge } from '../common/Badge';
 import { Modal } from '../common/Modal';
@@ -14,6 +15,7 @@ interface TopNavProps {
 
 export function TopNav({ onToggleSidebar }: TopNavProps) {
   const { user, role, logout } = useAuth();
+  const { settings } = useCompanySettings();
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
@@ -53,7 +55,7 @@ export function TopNav({ onToggleSidebar }: TopNavProps) {
     if (pathname.includes('/admin/reports') || pathname === '/reports-&-analytics') return t('nav.reportsAndAnalytics', 'Reports & Analytics');
     if (pathname.includes('/admin/settings') || pathname === '/system-settings-&-categories') return t('nav.systemSettingsAndCategories', 'System Settings & Categories');
     if (pathname.includes('/tickets/')) return t('nav.ticketDetailsAndConversation', 'Ticket Details & Conversation');
-    return t('app.name', 'MelaDesk');
+    return settings.companyName;
   };
 
   const handleLogout = async () => {

@@ -3,6 +3,8 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/common/Button';
 import { Alert } from '../../components/common/Alert';
+import { CompanyLogo, CompanyContactInfo } from '../../components/common/CompanyLogo';
+import { useCompanySettings } from '../../context/CompanySettingsContext';
 import { knowledgeBaseApi } from '../../api/knowledgeBase.api';
 import type { Article } from '../../types/knowledgeBase';
 import {
@@ -22,6 +24,7 @@ export function ArticleDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const { settings } = useCompanySettings();
 
   const [article, setArticle] = useState<Article | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -198,14 +201,23 @@ export function ArticleDetailPage() {
     <div className="min-h-screen bg-[#F8FAFC]">
       {/* Top Header */}
       <header className="border-b border-slate-200 bg-white sticky top-0 z-10 shadow-xs">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <Link
-            to="/knowledge-base"
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-600 hover:text-blue-600 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{t('kb.backToKnowledgeBase', 'Back to Knowledge Base')}</span>
-          </Link>
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-4 min-w-0">
+            <Link to="/support" className="flex items-center gap-2 shrink-0">
+              <CompanyLogo size="sm" />
+              <span className="font-bold text-slate-900 text-sm hidden sm:inline">
+                {settings.companyName}
+              </span>
+            </Link>
+            <span className="text-slate-300 hidden sm:inline">|</span>
+            <Link
+              to="/knowledge-base"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-600 hover:text-blue-600 transition-colors truncate"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span className="truncate">{t('kb.backToKnowledgeBase', 'Back to Knowledge Base')}</span>
+            </Link>
+          </div>
 
           <Button
             size="sm"
@@ -353,6 +365,11 @@ export function ArticleDetailPage() {
           </Link>
         </div>
       </main>
+
+      <footer className="border-t border-[#E2E8F0] py-6 px-4 text-center text-xs text-slate-400 bg-white space-y-1.5 mt-8">
+        <p>{settings.companyName} — {t('companySettings.footerSuffix', 'Customer Support Ticketing System')}</p>
+        <CompanyContactInfo />
+      </footer>
     </div>
   );
 }

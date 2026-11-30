@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import type { Request, Response } from 'express'
 
 export const MAX_FILE_SIZE_BYTES = parseInt(process.env.MAX_FILE_SIZE_BYTES || '10485760', 10) // 10MB default
+export const MAX_LOGO_SIZE_BYTES = parseInt(process.env.MAX_LOGO_SIZE_BYTES || '2097152', 10) // 2MB default
 export const MAX_ATTACHMENTS_PER_TICKET = 5
 
 export const UPLOAD_DIR = process.env.UPLOAD_DIR
@@ -27,6 +28,14 @@ export const ALLOWED_EXTENSIONS: Record<string, string> = {
   '.csv': 'text/csv',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+}
+
+// Allowed image extensions for company branding logo (raster formats with magic-byte verification)
+export const ALLOWED_LOGO_EXTENSIONS: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
 }
 
 // Explicitly blocked dangerous extensions
@@ -154,17 +163,20 @@ export function validateFileContent(buffer: Buffer, ext: string): { valid: boole
   return { valid: false, reason: `Unsupported file extension: ${ext}` }
 }
 
-/**
- * Validates and safely stores an uploaded file buffer to the uploads directory.
- */
-export async function saveAttachmentFile(
-  file: ParsedUploadedFile
+async function saveValidatedFile(
+  file: ParsedUploadedFile,
+  options: {
+    maxBytes: number
+    allowedExtensions: Record<string, string>
+    filenamePrefix?: string
+  }
 ): Promise<{ success: true; attachment: StoredAttachment } | { success: false; error: string }> {
   // Check size limit
-  if (file.size > MAX_FILE_SIZE_BYTES) {
+  if (file.size > options.maxBytes) {
+    const maxMb = (options.maxBytes / 1024 / 1024).toFixed(options.maxBytes % (1024 * 1024) === 0 ? 0 : 1)
     return {
       success: false,
-      error: `File "${file.originalFilename}" exceeds the maximum allowed size of ${Math.round(MAX_FILE_SIZE_BYTES / 1024 / 1024)}MB.`,
+      error: `File "${file.originalFilename}" exceeds the maximum allowed size of ${maxMb}MB.`,
     }
   }
 
@@ -179,10 +191,10 @@ export async function saveAttachmentFile(
     }
   }
 
-  if (!ALLOWED_EXTENSIONS[ext]) {
+  if (!options.allowedExtensions[ext]) {
     return {
       success: false,
-      error: `File format "${ext}" is not supported. Allowed formats: ${Object.keys(ALLOWED_EXTENSIONS).join(', ')}.`,
+      error: `File format "${ext}" is not supported. Allowed formats: ${Object.keys(options.allowedExtensions).join(', ')}.`,
     }
   }
 
@@ -196,7 +208,7 @@ export async function saveAttachmentFile(
   }
 
   // Generate safe UUID-based stored filename
-  const storedFilename = `${crypto.randomUUID()}${ext}`
+  const storedFilename = `${options.filenamePrefix ?? ''}${crypto.randomUUID()}${ext}`
   const storagePath = path.join(UPLOAD_DIR, storedFilename)
 
   // Double-check path traversal
@@ -215,11 +227,36 @@ export async function saveAttachmentFile(
     attachment: {
       originalFilename: sanitizedOriginalName,
       storedFilename,
-      mimeType: ALLOWED_EXTENSIONS[ext],
+      mimeType: options.allowedExtensions[ext],
       fileSize: file.size,
       storagePath,
     },
   }
+}
+
+/**
+ * Validates and safely stores an uploaded file buffer to the uploads directory.
+ */
+export async function saveAttachmentFile(
+  file: ParsedUploadedFile
+): Promise<{ success: true; attachment: StoredAttachment } | { success: false; error: string }> {
+  return saveValidatedFile(file, {
+    maxBytes: MAX_FILE_SIZE_BYTES,
+    allowedExtensions: ALLOWED_EXTENSIONS,
+  })
+}
+
+/**
+ * Validates and safely stores an uploaded company logo image to the uploads directory.
+ */
+export async function saveLogoFile(
+  file: ParsedUploadedFile
+): Promise<{ success: true; attachment: StoredAttachment } | { success: false; error: string }> {
+  return saveValidatedFile(file, {
+    maxBytes: MAX_LOGO_SIZE_BYTES,
+    allowedExtensions: ALLOWED_LOGO_EXTENSIONS,
+    filenamePrefix: 'company-logo-',
+  })
 }
 
 /**
