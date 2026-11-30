@@ -1079,4 +1079,223 @@ reportsRouter.get('/export', async (req: Request, res: Response) => {
   }
 })
 
+// ---------------------------------------------------------------------------
+// 6. GET /api/reports/customer-satisfaction - Admin-only CSAT analytics
+// ---------------------------------------------------------------------------
+const MIN_RATINGS_FOR_TREND = 3
+
+function buildStarDistribution(ratings: number[]) {
+  const counts: Record<1 | 2 | 3 | 4 | 5, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }
+  for (const r of ratings) {
+    if (r >= 1 && r <= 5) {
+      counts[r as 1 | 2 | 3 | 4 | 5] += 1
+    }
+  }
+  return counts
+}
+
+function calculateAverageRating(ratings: number[]): number | null {
+  if (ratings.length === 0) return null
+  const sum = ratings.reduce((acc, r) => acc + r, 0)
+  return Number((sum / ratings.length).toFixed(2))
+}
+
+reportsRouter.get(
+  '/customer-satisfaction',
+  requireRole(UserRole.admin),
+  async (req: Request, res: Response) => {
+    const parsed = reportQuerySchema.safeParse(req.query)
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid report query parameters',
+        errors: parsed.error.issues,
+      })
+      return
+    }
+
+    try {
+      const dateRange = calculateDateRange(
+        parsed.data.preset,
+        parsed.data.startDate,
+        parsed.data.endDate,
+      )
+
+      const departmentId = parsed.data.departmentId || undefined
+      const assigneeId = parsed.data.assigneeId || undefined
+
+      const ticketWhere: Prisma.TicketWhereInput = {
+        createdAt: {
+          gte: dateRange.from,
+          lte: dateRange.to,
+        },
+        ...(departmentId ? { departmentId } : {}),
+        ...(assigneeId ? { assigneeId } : {}),
+      }
+
+      const ratingWhere: Prisma.TicketRatingWhereInput = {
+        createdAt: {
+          gte: dateRange.from,
+          lte: dateRange.to,
+        },
+        ...(assigneeId ? { agentId: assigneeId } : {}),
+        ...(departmentId ? { ticket: { departmentId } } : {}),
+      }
+
+      const [totalTickets, ratings] = await Promise.all([
+        prisma.ticket.count({ where: ticketWhere }),
+        prisma.ticketRating.findMany({
+          where: ratingWhere,
+          select: {
+            id: true,
+            ticketId: true,
+            rating: true,
+            createdAt: true,
+            agent: {
+              select: {
+                id: true,
+                name: true,
+                department: {
+                  select: { id: true, name: true },
+                },
+              },
+            },
+            ticket: {
+              select: {
+                id: true,
+                departmentId: true,
+                department: {
+                  select: { id: true, name: true },
+                },
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+      ])
+
+      const allScores = ratings.map((r) => r.rating)
+      const totalRatings = ratings.length
+      const totalRatedTickets = totalRatings
+      const averageRating = calculateAverageRating(allScores)
+      const ratingPercentage =
+        totalTickets > 0 ? Number(((totalRatedTickets / totalTickets) * 100).toFixed(1)) : 0
+
+      const overallCounts = buildStarDistribution(allScores)
+      const distribution = ([5, 4, 3, 2, 1] as const).map((star) => ({
+        star,
+        count: overallCounts[star],
+        percentage: totalRatings > 0 ? Number(((overallCounts[star] / totalRatings) * 100).toFixed(1)) : 0,
+      }))
+
+      // Group by agent
+      const agentMap = new Map<
+        string,
+        {
+          id: string
+          name: string
+          departmentId: string | null
+          departmentName: string
+          scores: number[]
+        }
+      >()
+
+      for (const r of ratings) {
+        const existing = agentMap.get(r.agent.id)
+        if (existing) {
+          existing.scores.push(r.rating)
+        } else {
+          agentMap.set(r.agent.id, {
+            id: r.agent.id,
+            name: r.agent.name,
+            departmentId: r.agent.department?.id ?? null,
+            departmentName: r.agent.department?.name ?? 'Unassigned',
+            scores: [r.rating],
+          })
+        }
+      }
+
+      const agentPerformance = Array.from(agentMap.values())
+        .map((agent) => {
+          const dist = buildStarDistribution(agent.scores)
+          return {
+            id: agent.id,
+            name: agent.name,
+            departmentId: agent.departmentId,
+            departmentName: agent.departmentName,
+            totalRatings: agent.scores.length,
+            averageRating: calculateAverageRating(agent.scores),
+            insufficientRatings: agent.scores.length < MIN_RATINGS_FOR_TREND,
+            distribution: dist,
+          }
+        })
+        .sort((a, b) => (b.averageRating ?? 0) - (a.averageRating ?? 0) || b.totalRatings - a.totalRatings)
+
+      // Group by department (from ticket's department, falling back to agent's department)
+      const deptMap = new Map<
+        string,
+        {
+          id: string | null
+          name: string
+          scores: number[]
+        }
+      >()
+
+      for (const r of ratings) {
+        const dept = r.ticket.department ?? r.agent.department
+        const deptKey = dept?.id ?? '__unassigned__'
+        const deptName = dept?.name ?? 'Unassigned'
+        const existing = deptMap.get(deptKey)
+        if (existing) {
+          existing.scores.push(r.rating)
+        } else {
+          deptMap.set(deptKey, {
+            id: dept?.id ?? null,
+            name: deptName,
+            scores: [r.rating],
+          })
+        }
+      }
+
+      const departmentPerformance = Array.from(deptMap.values())
+        .map((dept) => ({
+          id: dept.id,
+          name: dept.name,
+          totalRatings: dept.scores.length,
+          averageRating: calculateAverageRating(dept.scores),
+          insufficientRatings: dept.scores.length < MIN_RATINGS_FOR_TREND,
+          distribution: buildStarDistribution(dept.scores),
+        }))
+        .sort((a, b) => (b.averageRating ?? 0) - (a.averageRating ?? 0) || b.totalRatings - a.totalRatings)
+
+      res.status(200).json({
+        success: true,
+        data: {
+          dateRange: {
+            preset: dateRange.preset,
+            from: dateRange.from.toISOString(),
+            to: dateRange.to.toISOString(),
+          },
+          summary: {
+            averageRating,
+            totalRatings,
+            totalRatedTickets,
+            totalTickets,
+            ratingPercentage,
+          },
+          distribution,
+          agentPerformance,
+          departmentPerformance,
+        },
+      })
+    } catch (error) {
+      console.error('Customer satisfaction report failed:', error)
+      res.status(500).json({
+        success: false,
+        message: 'Unable to generate customer satisfaction report',
+      })
+    }
+  },
+)
+
 export default reportsRouter

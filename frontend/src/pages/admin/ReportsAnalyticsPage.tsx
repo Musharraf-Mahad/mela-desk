@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { reportsApi, type PaginatedTicketsReportResponse } from '../../api/reports.api';
 import { departmentApi } from '../../api/departments.api';
+import { userApi, type AgentItem } from '../../api/users.api';
 import type {
   ReportsOverviewData,
   DepartmentReportItem,
   AgentPerformanceItem,
+  CustomerSatisfactionReportData,
   DatePreset,
 } from '../../types/reports';
 import type { Department } from '../../types/auth';
@@ -19,6 +21,7 @@ import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { Alert } from '../../components/common/Alert';
 import { StatusBadge, PriorityBadge } from '../../components/common/Badge';
+import { CustomerSatisfactionReportView } from '../../components/admin/CustomerSatisfactionReportView';
 
 import {
   BarChart3,
@@ -35,20 +38,22 @@ import {
   ChevronRight,
   RefreshCw,
   PieChart,
+  Star,
 } from 'lucide-react';
 
 export function ReportsAnalyticsPage() {
   const { t } = useTranslation();
   const { user, role } = useAuth();
 
-  // Active Tab: 'overview' | 'tickets' | 'departments' | 'agents'
-  const [activeTab, setActiveTab] = useState<'overview' | 'tickets' | 'departments' | 'agents'>('overview');
+  // Active Tab: 'overview' | 'tickets' | 'departments' | 'agents' | 'customer_satisfaction'
+  const [activeTab, setActiveTab] = useState<'overview' | 'tickets' | 'departments' | 'agents' | 'customer_satisfaction'>('overview');
 
   // Filter States
   const [preset, setPreset] = useState<DatePreset>('last_30_days');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [departmentId, setDepartmentId] = useState<string>('all');
+  const [assigneeId, setAssigneeId] = useState<string>('all');
   const [category, setCategory] = useState<string>('all');
   const [priority, setPriority] = useState<string>('all');
   const [status, setStatus] = useState<string>('all');
@@ -64,7 +69,9 @@ export function ReportsAnalyticsPage() {
   const [ticketsData, setTicketsData] = useState<PaginatedTicketsReportResponse | null>(null);
   const [departmentsData, setDepartmentsData] = useState<DepartmentReportItem[]>([]);
   const [agentsData, setAgentsData] = useState<AgentPerformanceItem[]>([]);
+  const [satisfactionData, setSatisfactionData] = useState<CustomerSatisfactionReportData | null>(null);
   const [departmentsList, setDepartmentsList] = useState<Department[]>([]);
+  const [agentsList, setAgentsList] = useState<AgentItem[]>([]);
 
   // UI States
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -77,7 +84,7 @@ export function ReportsAnalyticsPage() {
   const isScoped = isDeptHead || isAgent;
   const userDeptId = user?.departmentId;
 
-  // Load department options for filter (if Admin / Head)
+  // Load department & agent options for filter (if Admin / Head)
   useEffect(() => {
     if (!isScoped) {
       departmentApi
@@ -89,7 +96,17 @@ export function ReportsAnalyticsPage() {
           console.error('Failed to load departments for filter', err);
         });
     }
-  }, [isScoped]);
+    if (role === 'admin') {
+      userApi
+        .getAgents({ pageSize: 100 })
+        .then((res) => {
+          setAgentsList(res.agents);
+        })
+        .catch((err) => {
+          console.error('Failed to load agents for filter', err);
+        });
+    }
+  }, [isScoped, role]);
 
   // Construct active filter params
   const getFilterParams = useCallback(() => {
@@ -98,11 +115,12 @@ export function ReportsAnalyticsPage() {
       startDate: preset === 'custom' && startDate ? startDate : undefined,
       endDate: preset === 'custom' && endDate ? endDate : undefined,
       departmentId: isScoped ? (userDeptId || undefined) : departmentId === 'all' ? undefined : departmentId,
+      assigneeId: assigneeId === 'all' ? undefined : assigneeId,
       category: category === 'all' ? undefined : (category as TicketCategory),
       priority: priority === 'all' ? undefined : (priority as TicketPriority),
       status: status === 'all' ? undefined : (status as TicketStatus),
     };
-  }, [preset, startDate, endDate, departmentId, category, priority, status, isScoped, userDeptId]);
+  }, [preset, startDate, endDate, departmentId, assigneeId, category, priority, status, isScoped, userDeptId]);
 
   // Fetch data for active tab
   const fetchData = useCallback(async () => {
@@ -130,6 +148,9 @@ export function ReportsAnalyticsPage() {
       } else if (activeTab === 'agents') {
         const agents = await reportsApi.getAgents(params);
         setAgentsData(agents);
+      } else if (activeTab === 'customer_satisfaction') {
+        const csat = await reportsApi.getCustomerSatisfaction(params);
+        setSatisfactionData(csat);
       }
     } catch (err: unknown) {
       console.error('Report fetch error:', err);
@@ -381,6 +402,22 @@ export function ReportsAnalyticsPage() {
               ]}
             />
 
+            {/* Agent Filter (Admin only) */}
+            {role === 'admin' && (
+              <Select
+                label={t('satisfaction.filterByAgent', 'Agent')}
+                value={assigneeId}
+                onChange={(e) => {
+                  setAssigneeId(e.target.value);
+                  setTicketPage(1);
+                }}
+                options={[
+                  { value: 'all', label: t('satisfaction.allAgents', 'All Agents') },
+                  ...agentsList.map((a) => ({ value: a.id, label: a.name })),
+                ]}
+              />
+            )}
+
             {/* Reset Filters */}
             <div className="flex items-end">
               <Button
@@ -391,6 +428,7 @@ export function ReportsAnalyticsPage() {
                   setStartDate('');
                   setEndDate('');
                   setDepartmentId('all');
+                  setAssigneeId('all');
                   setCategory('all');
                   setPriority('all');
                   setStatus('all');
@@ -485,6 +523,21 @@ export function ReportsAnalyticsPage() {
           <Users className="w-4 h-4" />
           {t('reports.agentsTab', 'Agent Performance')}
         </button>
+
+        {role === 'admin' && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('customer_satisfaction')}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === 'customer_satisfaction'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <Star className="w-4 h-4" />
+            {t('satisfaction.tabTitle', 'Customer Satisfaction')}
+          </button>
+        )}
       </div>
 
       {/* TAB 1: OVERVIEW & ANALYTICS */}
@@ -1071,6 +1124,11 @@ export function ReportsAnalyticsPage() {
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {/* TAB 5: CUSTOMER SATISFACTION (ADMIN ONLY) */}
+      {activeTab === 'customer_satisfaction' && role === 'admin' && (
+        <CustomerSatisfactionReportView data={satisfactionData} isLoading={isLoading} />
       )}
     </div>
   );

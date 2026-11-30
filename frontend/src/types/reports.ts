@@ -144,3 +144,47 @@ export interface ReportFilterParams {
   sortBy?: 'createdAt' | 'updatedAt' | 'ticketNumber' | 'priority' | 'status'
   sortOrder?: 'asc' | 'desc'
 }
+
+export interface RatingDistributionItem {
+  star: 5 | 4 | 3 | 2 | 1
+  count: number
+  percentage: number
+}
+
+export interface AgentSatisfactionItem {
+  id: string
+  name: string
+  departmentId: string | null
+  departmentName: string
+  totalRatings: number
+  averageRating: number | null
+  insufficientRatings: boolean
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>
+}
+
+export interface DepartmentSatisfactionItem {
+  id: string | null
+  name: string
+  totalRatings: number
+  averageRating: number | null
+  insufficientRatings: boolean
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>
+}
+
+export interface CustomerSatisfactionReportData {
+  dateRange: {
+    preset: string
+    from: string
+    to: string
+  }
+  summary: {
+    averageRating: number | null
+    totalRatings: number
+    totalRatedTickets: number
+    totalTickets: number
+    ratingPercentage: number
+  }
+  distribution: RatingDistributionItem[]
+  agentPerformance: AgentSatisfactionItem[]
+  departmentPerformance: DepartmentSatisfactionItem[]
+}

@@ -41,6 +41,8 @@ model User {
   comments            Comment[]
   auditLogs           AuditLog[]
   sessions            Session[]
+  submittedRatings    TicketRating[] @relation("RatingCustomer")
+  receivedRatings     TicketRating[] @relation("RatingAgent")
 
   @@map("users")
   @@index([departmentId])
@@ -81,6 +83,7 @@ model Ticket {
   attachments       Attachment[]
   comments          Comment[]
   auditLogs         AuditLog[]
+  rating            TicketRating?
 
   @@map("tickets")
   @@index([customerId])
@@ -251,4 +254,25 @@ model CompanySettings {
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   @@map("company_settings")
+}
+
+model TicketRating {
+  id         String   @id @default(cuid())
+  ticketId   String   @unique @map("ticket_id")
+  customerId String   @map("customer_id")
+  agentId    String   @map("agent_id")
+  rating     Int
+  comment    String?  @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  customer User   @relation("RatingCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  agent    User   @relation("RatingAgent", fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@map("ticket_ratings")
+  @@index([customerId])
+  @@index([agentId])
+  @@index([rating])
+  @@index([createdAt])
 }

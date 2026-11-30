@@ -135,3 +135,24 @@ export interface PublicTicketTrackResponse {
   comments: PublicTrackedComment[];
   attachments: Attachment[];
 }
+
+export interface TicketRating {
+  id: string;
+  ticketId: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+  updatedAt: string;
+  agent: {
+    id: string;
+    name: string;
+  };
+}
+
+export interface TicketRatingState {
+  rating: TicketRating | null;
+  eligible: boolean;
+  isResolvedOrClosed: boolean;
+  hasAssignee: boolean;
+  assigneeName: string | null;
+}

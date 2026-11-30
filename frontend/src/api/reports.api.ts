@@ -5,6 +5,7 @@ import type {
   ReportTicketItem,
   DepartmentReportItem,
   AgentPerformanceItem,
+  CustomerSatisfactionReportData,
   ReportFilterParams,
 } from '../types/reports';
 
@@ -59,6 +60,19 @@ export const reportsApi = {
       throw new Error(res.data.message || 'Failed to fetch agent performance reports');
     }
     return res.data.data.agents;
+  },
+
+  async getCustomerSatisfaction(
+    params?: ReportFilterParams
+  ): Promise<CustomerSatisfactionReportData> {
+    const res = await apiClient.get<ApiResponse<CustomerSatisfactionReportData>>(
+      '/reports/customer-satisfaction',
+      { params }
+    );
+    if (!res.data.data) {
+      throw new Error(res.data.message || 'Failed to fetch customer satisfaction report');
+    }
+    return res.data.data;
   },
 
   async exportReport(
