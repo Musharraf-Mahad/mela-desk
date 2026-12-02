@@ -1,4 +1,7 @@
 # MelaDesk — Customer Support Ticket Management System
+ <p align="center">
+  <img src="https://api.iconify.design/lucide/headphones.svg?color=%232563EB" width="30" height="30" alt="MelaDesk headphones icon" />
+</p>
 
 MelaDesk is a web-based customer support ticket management system that helps organizations manage customer inquiries, service requests, and technical issues efficiently.
 
